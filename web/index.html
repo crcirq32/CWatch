@@ -54,7 +54,7 @@ button{font:600 16px Inter,sans-serif;cursor:pointer}[hidden]{display:none!impor
 .file{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .pick{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--ink);border-radius:8px;font-weight:600;cursor:pointer}
 .pick:focus-within{outline:3px solid var(--red);outline-offset:3px}.pick input{position:absolute;opacity:0;width:1px;height:1px}
-.alt{background:none;color:var(--ink);min-height:52px}.alt:disabled{opacity:.5;cursor:not-allowed}#result{display:grid;gap:16px}
+.alt{background:none;color:var(--ink);min-height:52px}.alt:disabled{opacity:.5;cursor:not-allowed}#result{display:grid;gap:16px}.fld{display:grid;gap:6px;font-weight:600}.fld input{min-height:48px;width:100%;padding:0 14px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);color:var(--ink);font:16px Inter,sans-serif}
 .name{flex:1 1 200px;overflow-wrap:anywhere;color:var(--dim)}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:20px;height:20px;accent-color:var(--red);flex:none}
 .bar{height:14px;border-radius:7px;background:var(--bg);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
@@ -110,7 +110,15 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
         <dl id="found"></dl>
         <div class="file"><button class="btn" id="full">Download full backup</button><button class="pick alt" id="share">Download OldDeviceBackUp.zip</button></div>
         <p class="note"><strong>Full backup:</strong> restores the whole board. Keep it on your computer and out of GitHub, because it can hold your Wi-Fi password and the chatbot’s identity.</p>
-        <p class="note"><strong>OldDeviceBackUp.zip:</strong> the firmware and apps with saved settings, keys and crash dumps blanked, plus a list of contents. This is the one for the CWatch repo: <a href="https://github.com/crcirq32/CWatch/upload/main" target="_blank" rel="noopener">open the upload page</a>, drag the file in and commit.</p>
+        <p class="note"><strong>OldDeviceBackUp.zip:</strong> the firmware and apps with saved settings, keys and crash dumps blanked, plus a list of contents. This is the one to upload.</p>
+        <h3>Upload OldDeviceBackUp.zip to GitHub</h3>
+        <p class="note">CWatch is public, so anyone can download what you upload there.</p>
+        <label class="fld">Repository<input id="repo" value="crcirq32/CWatch" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+        <label class="fld">GitHub access token<input id="token" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+        <p class="note"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create a token</a> limited to this repository, with Contents set to Read and write and a short expiry. This is not your password. The page sends it only to GitHub and doesn’t store it.</p>
+        <button class="btn" id="up">Upload to GitHub</button>
+        <p class="msg" id="umsg" role="status"></p>
+        <p class="note">No token? Download the zip, <a href="https://github.com/crcirq32/CWatch/upload/main" target="_blank" rel="noopener">open the CWatch upload page</a>, drag it in and commit.</p>
       </div>
     </div>
     <div class="box" id="tool">
@@ -223,7 +231,7 @@ const say=t=>$('msg').textContent=t;
 const log=t=>{$('log').textContent+=t;$('log').scrollTop=1e9};
 const bar=(p,id='bar')=>{$(id).firstElementChild.style.width=p+'%';$(id).setAttribute('aria-valuenow',Math.round(p))};
 const bsay=t=>$('bmsg').textContent=t;
-const ready=()=>{$('flash').disabled=busy||!image||!usbOk||!$('okay').checked;$('backup').disabled=$('probe').disabled=busy||!usbOk;$('full').disabled=busy;$('share').disabled=busy||!dump||!table(dump).length;$('fw').disabled=$('erase').disabled=$('okay').disabled=busy};
+const ready=()=>{$('flash').disabled=busy||!image||!usbOk||!$('okay').checked;$('backup').disabled=$('probe').disabled=busy||!usbOk;$('full').disabled=busy;$('share').disabled=$('up').disabled=busy||!dump||!table(dump).length;$('fw').disabled=$('erase').disabled=$('okay').disabled=busy};
 
 // Accept only a complete ESP32-S3 image that belongs at address 0, and drop
 // the empty padding that Arduino adds up to the full 16 MB.
@@ -335,9 +343,35 @@ function saveFile(d,name){
   a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
 }
 $('full').onclick=()=>saveFile(dump,'board-full-backup-PRIVATE.bin');
+const backupZip=()=>zip([['OldDeviceBackUp.bin',shareable(dump)],['contents.txt',new TextEncoder().encode(contents(dump))]]);
+const base64=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result.slice(f.result.indexOf(',')+1));f.onerror=()=>no(f.error);f.readAsDataURL(b)});
+$('up').onclick=async()=>{
+  const say=t=>$('umsg').textContent=t,repo=$('repo').value.trim(),token=$('token').value.trim(),name='OldDeviceBackUp.zip';
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return say('Enter the repository as owner/name, such as crcirq32/CWatch.');
+  if(!token)return say('Paste a GitHub access token first.');
+  const call=async(path,opt)=>{
+    const a=await fetch(`https://api.github.com/repos/${repo}/contents/${path}`,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+    if(a.ok)return a.json();
+    if(a.status===404&&!opt)return[];
+    throw Error(a.status===401?'GitHub didn’t accept that token. Check that it was copied in full and hasn’t expired.'
+      :a.status===403||a.status===404?'That token can’t write to this repository. Give it access to the repository, with Contents set to Read and write.'
+      :`GitHub refused the upload (error ${a.status}). Download the zip and use the CWatch upload page instead.`);
+  };
+  busy=true;ready();
+  try{
+    say('Checking the repository…');
+    // Never replace an earlier backup: it may be the only copy of the old device.
+    if((await call('')).some(f=>f.name===name))throw Error(`${name} is already in ${repo}, so nothing was uploaded. Rename or remove that one on GitHub first if you want to replace it.`);
+    say('Uploading. This can take a few minutes…');
+    await call(name,{method:'PUT',body:JSON.stringify({message:'Add backup of the old device firmware',content:await base64(await backupZip())})});
+    $('token').value='';
+    say(`Uploaded. ${name} is now in ${repo}.`);
+  }catch(e){say(e instanceof TypeError?'GitHub couldn’t be reached. Check your connection and try again.':e.message)}
+  busy=false;ready();
+};
 $('share').onclick=async()=>{
   $('share').disabled=true;
-  try{saveFile(await zip([['OldDeviceBackUp.bin',shareable(dump)],['contents.txt',new TextEncoder().encode(contents(dump))]]),'OldDeviceBackUp.zip')}
+  try{saveFile(await backupZip(),'OldDeviceBackUp.zip')}
   catch(e){log('\n'+(e&&e.stack||e)+'\n');bsay('The zip could not be made. Update Chrome or Edge and try again.')}
   ready();
 };
