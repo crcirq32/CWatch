@@ -4,7 +4,10 @@ A three-page touch interface for the Waveshare ESP32-S3-Touch-AMOLED-1.8, with a
 
 ## Back up the board first
 
-Flashing replaces everything on the board, including its AI chatbot. Open the flasher in Chrome or Edge, click **Connect and back up**, and save the full backup. Keep it private and never commit it: it can hold your Wi-Fi password and device keys. `.gitignore` excludes `.bin` files for that reason.
+Flashing replaces everything on the board, including its AI chatbot. Open the flasher in Chrome or Edge, click **Connect and back up**, and download both files.
+
+- **Full backup** restores the whole board. Keep it private and never commit it: it can hold your Wi-Fi password and device keys. `.gitignore` excludes `.bin` files for that reason.
+- **OldDeviceBackUp.zip** holds the firmware and apps with saved settings blanked. That is the copy to upload to this repository.
 
 ## Flash it from the browser
 

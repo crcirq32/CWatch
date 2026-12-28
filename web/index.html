@@ -108,8 +108,9 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
       <p class="msg" id="bmsg" role="status">Plug in the board to begin. A backup takes several minutes.</p>
       <div id="result" hidden>
         <dl id="found"></dl>
-        <div class="file"><button class="btn" id="full">Save full backup</button><button class="pick alt" id="share">Save copy to share</button></div>
-        <p class="note">Keep the full backup private: it can hold your Wi-Fi password and the chatbot’s identity. The copy to share has the saved settings blanked, so use that one for analysis. It can’t fully restore the board.</p>
+        <div class="file"><button class="btn" id="full">Download full backup</button><button class="pick alt" id="share">Download OldDeviceBackUp.zip</button></div>
+        <p class="note"><strong>Full backup:</strong> restores the whole board. Keep it on your computer and out of GitHub, because it can hold your Wi-Fi password and the chatbot’s identity.</p>
+        <p class="note"><strong>OldDeviceBackUp.zip:</strong> the firmware and apps with saved settings, keys and crash dumps blanked, plus a list of contents. This is the one for the CWatch repo: <a href="https://github.com/crcirq32/CWatch/upload/main" target="_blank" rel="noopener">open the upload page</a>, drag the file in and commit.</p>
       </div>
     </div>
     <div class="box" id="tool">
@@ -120,6 +121,7 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
       <button class="btn" id="flash" disabled>Connect and flash</button>
       <div class="bar" id="bar" role="progressbar" aria-label="Flashing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
       <p class="msg" id="msg" role="status">Choose a firmware file to begin.</p>
+      <p class="note" id="get" hidden><a href="firmware.bin" download="pocket-panel-firmware.bin">Download the Pocket Panel firmware</a> to keep a copy on your computer.</p>
       <p class="note">This replaces the software now on the board, including the AI chatbot. Pocket Panel has not been tested on a real board yet. To go back, tick Erase and flash your full backup here.</p>
       <details><summary>Log</summary><pre id="log"></pre></details>
     </div>
@@ -303,12 +305,42 @@ function shareable(d){
   for(const p of table(d))if(p.type===1&&[2,3,4].includes(p.sub))c.fill(0xFF,p.at,p.at+p.size);
   return c;
 }
+// A small zip writer, so the backup needs no extra library.
+const crcTable=Uint32Array.from({length:256},(x,n)=>{for(let k=0;k<8;k++)n=n&1?n>>>1^0xEDB88320:n>>>1;return n>>>0});
+const crc32=d=>{let c=0xFFFFFFFF;for(let i=0;i<d.length;i++)c=crcTable[(c^d[i])&255]^c>>>8;return(c^0xFFFFFFFF)>>>0};
+async function zip(files){
+  const enc=new TextEncoder(),out=[],dir=[];let at=0,dirSize=0;
+  const t=new Date(),time=t.getHours()<<11|t.getMinutes()<<5|t.getSeconds()>>1,date=(t.getFullYear()-1980)<<9|(t.getMonth()+1)<<5|t.getDate();
+  for(const[name,data]of files){
+    const n=enc.encode(name),z=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    const h=new DataView(new ArrayBuffer(26));
+    [[0,20],[2,0],[4,8],[6,time],[8,date],[22,n.length],[24,0]].forEach(([o,v])=>h.setUint16(o,v,true));
+    [[10,crc32(data)],[14,z.length],[18,data.length]].forEach(([o,v])=>h.setUint32(o,v,true));
+    out.push(new Uint8Array([80,75,3,4]),h.buffer,n,z);
+    const tail=new DataView(new ArrayBuffer(14));tail.setUint32(10,at,true);
+    dir.push(new Uint8Array([80,75,1,2,20,0]),h.buffer,tail.buffer,n);
+    at+=30+n.length+z.length;dirSize+=46+n.length;
+  }
+  const e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054B50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,dirSize,true);e.setUint32(16,at,true);
+  return new Blob([...out,...dir,e.buffer]);
+}
+function contents(d){
+  return['Backup of the software that was on the ESP32-S3-Touch-AMOLED-1.8','Read '+new Date().toLocaleString(),
+    'Saved settings (nvs), encryption keys and crash dumps are blanked, so this copy cannot fully restore the board.','',
+    ...table(d).map(p=>`${p.name.padEnd(16)} 0x${p.at.toString(16).padStart(6,'0')}  ${describe(d,p)}`),''].join('\n');
+}
 function saveFile(d,name){
   const a=document.createElement('a'),u=URL.createObjectURL(new Blob([d],{type:'application/octet-stream'}));
   a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
 }
 $('full').onclick=()=>saveFile(dump,'board-full-backup-PRIVATE.bin');
-$('share').onclick=()=>saveFile(shareable(dump),'board-copy-to-share.bin');
+$('share').onclick=async()=>{
+  $('share').disabled=true;
+  try{saveFile(await zip([['OldDeviceBackUp.bin',shareable(dump)],['contents.txt',new TextEncoder().encode(contents(dump))]]),'OldDeviceBackUp.zip')}
+  catch(e){log('\n'+(e&&e.stack||e)+'\n');bsay('The zip could not be made. Update Chrome or Edge and try again.')}
+  ready();
+};
 $('okay').onchange=ready;
 
 $('probe').onclick=async()=>{
@@ -379,7 +411,7 @@ if(!usbOk){
 }
 ready();
 // On your own site, the build puts firmware.bin beside this page.
-if(!framed&&location.protocol.startsWith('http'))fetch('firmware.bin').then(r=>{if(!r.ok&&!image)$('fn').textContent='No built firmware found beside this page. Check the Actions tab on GitHub.';return r.ok?r.arrayBuffer():null}).then(b=>{if(b&&!image)use(b,'Pocket Panel, latest build')}).catch(()=>{});
+if(!framed&&location.protocol.startsWith('http'))fetch('firmware.bin').then(r=>{if(!r.ok&&!image)$('fn').textContent='No built firmware found beside this page. Check the Actions tab on GitHub.';return r.ok?r.arrayBuffer():null}).then(b=>{if(b)$('get').hidden=false;if(b&&!image)use(b,'Pocket Panel, latest build')}).catch(()=>{});
 }
 </script>
 </body>

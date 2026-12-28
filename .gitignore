@@ -1,5 +1,6 @@
 # Board backups can contain Wi-Fi passwords and device keys.
 *.bin
+*PRIVATE*
 build/
 site/
 .DS_Store
