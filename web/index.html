@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket Panel flasher</title>
+<meta name="claude:search" content="A web flasher for the Waveshare ESP32-S3-Touch-AMOLED-1.8 board. It shows a working on-screen preview of the Pocket Panel touch interface (timer, brightness, device info), writes a merged firmware .bin to the board over USB with Web Serial in Chrome or Edge, and walks through building and flashing. Steel grey, black and red. Also known as an ESP32 web installer or esptool page.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#22272b);--ink:light-dark(#111417,#f1f4f6);--dim:light-dark(#4b555d,#a9b4bc);--line:light-dark(#b4bec6,#3a4249);--red:light-dark(#c8190f,#ff5a4c);--on:light-dark(#fff,#16191c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.6vw,50px);font-weight:600}h2{font-size:clamp(26px,3vw,34px);font-weight:600}h3{font-size:19px;font-weight:600}
+p{margin:0;max-width:66ch}a{color:inherit;text-underline-offset:3px}
+code{font:14px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+button{font:600 16px Inter,sans-serif;cursor:pointer}[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.wrap{max-width:1240px;margin:auto;padding:clamp(36px,5vw,68px) max(5vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.top{grid-template-columns:minmax(330px,42%) minmax(0,1fr);min-height:640px}}
+.stage{background:#0b0d0f;color:#fff;display:grid;place-content:center;justify-items:center;gap:18px;padding:36px 16px}
+.stage p{color:#a9b4bc;font-size:14px;text-align:center}
+.shell{padding:13px;border-radius:52px;background:linear-gradient(145deg,#4a5157,#23282c 40%,#14171a);box-shadow:0 0 0 1px #5b646b,0 30px 60px #000}
+.fit{width:276px;height:336px;overflow:hidden;border-radius:40px;background:#000}
+.scr{width:368px;height:448px;transform:scale(.75);transform-origin:0 0;position:relative;font-family:Montserrat,"Inter Tight",sans-serif;color:#fff;--a:#ff4a3d}
+.pages{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.pages::-webkit-scrollbar{display:none}
+.pages>div{flex:0 0 368px;position:relative;scroll-snap-align:start}
+.pages>div>*{position:absolute}
+.scr button{border:0;border-radius:36px;height:72px;font:500 28px Montserrat,"Inter Tight",sans-serif;color:#fff;background:#1c1f22;padding:0}
+.ring{left:46px;top:24px;width:276px}.time{top:128px;left:0;right:0;text-align:center;font-size:48px;line-height:1.2;font-variant-numeric:tabular-nums}
+.st{top:190px;left:0;right:0;text-align:center;font-size:20px;color:#9ba3aa}
+.ttl{left:32px;top:32px;font-size:28px}.k{left:32px;font-size:20px;color:#9ba3aa}.v{right:32px;font-size:20px}
+.ln{left:32px;right:32px;height:2px;background:#1c1f22}
+.scr input{left:48px;width:272px;top:146px;height:40px;margin:0;appearance:none;background:none;cursor:pointer}
+.scr input::-webkit-slider-runnable-track{height:24px;border-radius:12px;background:linear-gradient(90deg,var(--a) var(--p),#1c1f22 var(--p))}
+.scr input::-moz-range-track{height:24px;border-radius:12px;background:linear-gradient(90deg,var(--a) var(--p),#1c1f22 var(--p))}
+.scr input::-webkit-slider-thumb{appearance:none;width:36px;height:36px;margin-top:-6px;border-radius:50%;background:#fff}
+.scr input::-moz-range-thumb{width:36px;height:36px;border:0;border-radius:50%;background:#fff}
+.scr .sw{width:84px;height:84px;border-radius:50%;top:276px}.sw[aria-pressed=true]{box-shadow:inset 0 0 0 5px #fff}
+.dots{position:absolute;bottom:20px;left:0;right:0;display:flex;gap:12px;justify-content:center;pointer-events:none}.dots i{width:10px;height:10px;border-radius:50%;background:#3a4046}
+.tabs{display:flex;gap:6px}.tabs button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #4a5359;background:none;color:#fff;font-size:15px}.tabs [aria-pressed=true]{background:#fff;color:#0b0d0f}
+.flash{padding:clamp(32px,5vw,64px) max(5vw,20px);display:flex;flex-direction:column;justify-content:center;gap:22px;max-width:720px}
+.lead{font-size:17px;color:var(--dim)}
+.box{background:var(--panel);border-radius:10px;padding:22px;display:grid;gap:16px}
+.btn{min-height:52px;padding:0 24px;border:0;border-radius:8px;background:var(--red);color:var(--on);font-size:17px}
+.btn:disabled{background:var(--line);color:var(--dim);cursor:not-allowed}
+.file{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.pick{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--ink);border-radius:8px;font-weight:600;cursor:pointer}
+.pick:focus-within{outline:3px solid var(--red);outline-offset:3px}.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.name{flex:1 1 200px;overflow-wrap:anywhere;color:var(--dim)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:20px;height:20px;accent-color:var(--red);flex:none}
+.bar{height:14px;border-radius:7px;background:var(--bg);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
+.msg{font-weight:500}.note{font-size:14px;color:var(--dim)}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dim)}
+</style>
+<main>
+<section class="top">
+  <div class="stage">
+    <div class="shell"><div class="fit"><div class="scr" id="scr">
+      <div class="pages" id="pages" tabindex="0" aria-label="Interface preview, three pages">
+        <div>
+          <svg class="ring" viewBox="0 0 276 276" aria-hidden="true"><g fill="none" stroke-width="14"><circle cx="138" cy="138" r="131" stroke="#1c1f22"/><circle id="arc" cx="138" cy="138" r="131" pathLength="600" stroke="var(--a)" stroke-linecap="round" stroke-dasharray="0 600" transform="rotate(-90 138 138)"/></g></svg>
+          <div class="time" id="time">00:42.0</div><div class="st" id="st">Paused</div>
+          <button id="go" style="left:28px;top:324px;width:168px;background:var(--a);color:#000">Resume</button>
+          <button id="rs" style="right:28px;top:324px;width:132px">Reset</button>
+        </div>
+        <div>
+          <div class="ttl">Display</div><div class="k" style="top:102px">Brightness</div><div class="v" style="top:102px" id="bv">80%</div>
+          <input type="range" id="bright" min="10" max="100" value="80" aria-label="Preview brightness">
+          <div class="k" style="top:230px">Accent</div><span id="sws" style="position:static"></span>
+        </div>
+        <div>
+          <div class="ttl">Device</div>
+          <div class="k" style="top:98px">Battery</div><div class="v" style="top:98px">86%</div><div class="ln" style="top:146px"></div>
+          <div class="k" style="top:170px">Board</div><div class="v" style="top:170px">V2 / CO5300</div><div class="ln" style="top:218px"></div>
+          <div class="k" style="top:242px">Free PSRAM</div><div class="v" style="top:242px">8180 KB</div><div class="ln" style="top:290px"></div>
+          <div class="k" style="top:314px">Uptime</div><div class="v" style="top:314px">0h 12m</div>
+        </div>
+      </div>
+      <div class="dots" id="dots"><i></i><i></i><i></i></div>
+    </div></div></div>
+    <div class="tabs" id="tabs"><button>Timer</button><button>Display</button><button>Device</button></div>
+    <p>Browser preview with sample readings. Try the controls.</p>
+  </div>
+
+  <div class="flash">
+    <h1>Pocket Panel flasher</h1>
+    <p class="lead">Puts a touch interface on the Waveshare ESP32-S3-Touch-AMOLED-1.8 over USB. One firmware is written for both V1 and V2 boards.</p>
+    <div class="box" id="blocked" hidden>
+      <h3 id="bh"></h3><p id="bt"></p>
+      <button class="btn" id="save" hidden>Save the flasher</button>
+      <p class="note" id="sm" role="status"></p>
+    </div>
+    <div class="box" id="tool">
+      <div class="file"><label class="pick">Choose firmware<input type="file" id="fw" accept=".bin"></label><span class="name" id="fn">No file chosen. Use a file ending in merged.bin.</span></div>
+      <label class="chk"><input type="checkbox" id="erase"> Erase saved settings and files first</label>
+      <button class="btn" id="flash" disabled>Connect and flash</button>
+      <div class="bar" id="bar" role="progressbar" aria-label="Flashing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <p class="msg" id="msg" role="status">Choose a firmware file to begin.</p>
+      <p class="note">This replaces the software now on the board, including Waveshare’s demo. Pocket Panel has not been tested on a real board yet; you can go back with the factory image at the end of this page.</p>
+      <details><summary>Log</summary><pre id="log"></pre></details>
+    </div>
+  </div>
+</section>
+
+<style>
+.white{background:var(--panel)}.head{display:grid;gap:12px;margin-bottom:32px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:28px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.steps>li{border-top:3px solid var(--ink);padding-top:16px;display:grid;gap:10px;align-content:start}
+.steps ol{margin:0;padding-left:20px;display:grid;gap:7px}
+</style>
+<section class="white"><div class="wrap">
+  <div class="head"><h2>Flash it from the browser</h2><p>GitHub compiles the firmware and hosts this page, so you install nothing on your Mac.</p></div>
+  <ol class="steps">
+    <li><h3>1. Let GitHub build it</h3><ol>
+      <li>Unzip the Pocket Panel project.</li>
+      <li>On github.com, create a public repository.</li>
+      <li>In its Settings, open Pages and set Source to GitHub Actions.</li>
+      <li>Choose “uploading an existing file” and drag in everything inside the project folder. Press Cmd+Shift+. in Finder first, so the hidden <code>.github</code> folder shows.</li>
+      <li>Commit to <code>main</code>, then watch the Actions tab until the run turns green.</li></ol></li>
+    <li><h3>2. Connect the board</h3><ol>
+      <li>Open your page in Chrome or Edge: <code>https://YOUR-NAME.github.io/YOUR-REPO/</code></li>
+      <li>Plug the board in with a USB-C cable that carries data, not only power.</li>
+      <li>The page loads the new firmware by itself.</li></ol></li>
+    <li><h3>3. Flash</h3><ol>
+      <li>Click Connect and flash.</li>
+      <li>Pick “USB JTAG/serial debug unit” and click Connect.</li>
+      <li>Leave the cable in until the page says it is done.</li>
+      <li>If the screen stays dark, unplug the board and plug it in again.</li></ol></li>
+  </ol>
+</div></section>
+
+<style>
+.two{display:grid;gap:36px 56px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.two>div{display:grid;gap:14px;align-content:start}
+dl{margin:0}dl div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:12px;padding:11px 0;border-top:1px solid var(--line)}dt{color:var(--dim)}dd{margin:0;font-weight:500}
+.two ol,.two ul{margin:0;padding-left:20px;display:grid;gap:7px}
+</style>
+<section><div class="wrap two">
+  <div><h2>If the board won’t connect</h2><ol>
+    <li>Unplug the board.</li><li>Hold BOOT while you plug it back in, then let go.</li><li>Click Connect and flash again.</li><li>When it finishes, unplug and replug to start the interface.</li></ol>
+    <p>Still nothing? Close Arduino IDE’s Serial Monitor, which holds the port, and try another cable.</p></div>
+  <div><h2>What you need</h2><ul>
+    <li>A USB-C data cable</li><li>Chrome or Edge on a computer. Safari can’t reach USB serial devices.</li><li>A free GitHub account for the build and the page</li><li>No driver, no Xcode and no paid tools</li></ul>
+    <p>Xcode builds apps for Apple devices and can’t target this board. Arduino IDE or ESP-IDF can.</p></div>
+</div></section>
+
+<section class="white"><div class="wrap two">
+  <div><h2>Prefer Arduino IDE?</h2><ol>
+    <li>Install Arduino IDE 2, then “esp32 by Espressif Systems” 3.3.10 in Boards Manager.</li>
+    <li>In Library Manager, install lvgl 9.4.0 and GFX Library for Arduino 1.6.9.</li>
+    <li>Copy <code>firmware/lv_conf.h</code> to <code>Documents/Arduino/libraries/</code>, beside the lvgl folder and not inside it.</li>
+    <li>Open <code>firmware/pocket_panel/pocket_panel.ino</code>, set the Tools menu as shown, and click Upload.</li></ol>
+    <p>Sketch, Export Compiled Binary also makes a <code>merged.bin</code> that this page can flash.</p></div>
+  <div><h3>Tools menu</h3><dl>
+    <div><dt>Board</dt><dd>ESP32S3 Dev Module</dd></div><div><dt>USB CDC On Boot</dt><dd>Enabled</dd></div><div><dt>Flash Size</dt><dd>16MB (128Mb)</dd></div><div><dt>Partition Scheme</dt><dd>16M Flash (3MB APP/9.9MB FATFS)</dd></div><div><dt>PSRAM</dt><dd>OPI PSRAM</dd></div></dl></div>
+</div></section>
+
+<section><div class="wrap two">
+  <div><h2>Go back to the factory demo</h2><p>Download Waveshare’s image for your board, choose it above and flash. The label on the back of the board says V1 or V2.</p></div>
+  <div><p><a href="https://raw.githubusercontent.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.8/01fd3200370a4417b257e8a4c185a04ef931342a/firmware/ESP32-S3-Touch-AMOLED-1.8_FactoryOnly_20260915.bin">Factory image for V1</a></p><p><a href="https://raw.githubusercontent.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.8/01fd3200370a4417b257e8a4c185a04ef931342a/firmware/ESP32-S3-Touch-AMOLED-1.8_FactoryOnly_20261118.bin">Factory image for V2</a></p><p><a href="https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8/Firmware-Flashing">Waveshare’s flashing instructions</a></p></div>
+</div></section>
+</main>
+
+<script>
+{ // Interface preview
+const $=i=>document.getElementById(i),A=['#ff4a3d','#38d991','#4aa3ff'],scr=$('scr'),pages=$('pages'),tabs=[...$('tabs').children],dots=[...$('dots').children];
+let run=false,t0=0,bank=42000,acc=0;
+const pad=n=>String(n).padStart(2,'0'),ms=()=>bank+(run?Date.now()-t0:0);
+const draw=()=>{const m=ms(),s=Math.floor(m/1000);$('time').textContent=pad(Math.floor(s/60)%100)+':'+pad(s%60)+'.'+Math.floor(m/100)%10;$('arc').setAttribute('stroke-dasharray',m%60000/100+' 600');$('st').textContent=run?'Running':m?'Paused':'Ready';$('go').textContent=run?'Pause':m?'Resume':'Start'};
+$('go').onclick=()=>{if(run)bank=ms();else t0=Date.now();run=!run;draw()};
+$('rs').onclick=()=>{run=false;bank=0;draw()};
+setInterval(()=>run&&draw(),50);
+const page=()=>{const p=Math.round(pages.scrollLeft/368);tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===p));dots.forEach((d,i)=>d.style.background=i===p?A[acc]:'#3a4046')};
+pages.addEventListener('scroll',page);
+tabs.forEach((b,i)=>b.onclick=()=>pages.scrollTo({left:i*368,behavior:'smooth'}));
+pages.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d&&e.target===pages){e.preventDefault();pages.scrollTo({left:(Math.round(pages.scrollLeft/368)+d)*368,behavior:'smooth'})}};
+$('sws').innerHTML=A.map((c,i)=>`<button class="sw" aria-label="Accent ${['red','green','blue'][i]}" style="position:absolute;left:${32+i*110}px;background:${c}"></button>`).join('');
+const sws=[...$('sws').children],accent=()=>{scr.style.setProperty('--a',A[acc]);sws.forEach((s,i)=>s.setAttribute('aria-pressed',i===acc));page()};
+sws.forEach((s,i)=>s.onclick=()=>{acc=i;accent()});
+const br=()=>{const v=+$('bright').value;$('bv').textContent=v+'%';$('bright').style.setProperty('--p',(v-10)/.9+'%');scr.style.opacity=.35+v/100*.65};
+$('bright').oninput=br;br();accent();draw();
+}
+</script>
+<script>
+{ // Flasher
+const $=i=>document.getElementById(i),framed=window.self!==window.top;
+const policy=document.permissionsPolicy||document.featurePolicy;
+const usbOk='serial' in navigator&&(!framed||!!(policy&&policy.allowsFeature&&policy.allowsFeature('serial')));
+let image=null,busy=false;
+const say=t=>$('msg').textContent=t;
+const log=t=>{$('log').textContent+=t;$('log').scrollTop=1e9};
+const bar=p=>{$('bar').firstElementChild.style.width=p+'%';$('bar').setAttribute('aria-valuenow',Math.round(p))};
+const ready=()=>{$('flash').disabled=busy||!image||!usbOk;$('fw').disabled=$('erase').disabled=busy};
+
+// Accept only a complete ESP32-S3 image that belongs at address 0, and drop
+// the empty padding that Arduino adds up to the full 16 MB.
+function check(d){
+  if(d.length<0x10010||d[0]!==0xE9)throw Error('That is not a complete ESP32 firmware file. Choose the one ending in merged.bin.');
+  if((d[12]|d[13]<<8)!==9)throw Error('That firmware is for a different chip. This board needs ESP32-S3 firmware.');
+  if(d[0x8000]!==0xAA||d[0x8001]!==0x50)throw Error('That file holds only part of the firmware. Choose the one ending in merged.bin.');
+  let n=d.length;while(n&&d[n-1]===0xFF)n--;
+  n=Math.min(d.length,Math.ceil(n/4096)*4096);
+  if(n>16*1048576)throw Error('That firmware is larger than the board’s 16 MB of flash.');
+  return d.slice(0,n);
+}
+function use(buf,name){
+  try{image=check(new Uint8Array(buf));$('fn').textContent=`${name} (${(image.length/1048576).toFixed(1)} MB)`;say(usbOk?'Ready. Plug in the board, then connect.':'Firmware file looks right.')}
+  catch(e){image=null;$('fn').textContent=name;say(e.message)}
+  bar(0);ready();
+}
+$('fw').onchange=async e=>{const f=e.target.files[0];if(f)use(await f.arrayBuffer(),f.name)};
+
+async function loadTool(){
+  let err;
+  for(const u of['https://unpkg.com/esptool-js@0.6.0/bundle.js','https://cdn.jsdelivr.net/npm/esptool-js@0.6.0/bundle.js'])try{return await import(u)}catch(e){err=e}
+  throw err;
+}
+function loadMd5(){
+  return window.SparkMD5?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/spark-md5/3.0.2/spark-md5.min.js';s.onload=ok;s.onerror=()=>no(Error('Failed to fetch the checksum library'));document.head.append(s)});
+}
+function explain(e){
+  const m=String(e&&e.message||e);
+  if(e&&e.name==='NotFoundError')return'No board was chosen. Click Connect and flash to try again.';
+  if(e&&e.name==='SecurityError')return'This browser view blocks USB access. Open the page in its own Chrome or Edge tab.';
+  if(/open serial|already open/i.test(m))return'Another program is using the board. Close Arduino IDE or its Serial Monitor and try again.';
+  if(/import|fetch|module/i.test(m))return'The flashing tool could not be downloaded. Check your internet connection and try again.';
+  if(/connect|sync|timeout|packet/i.test(m))return'The board did not answer. Unplug it, hold BOOT while plugging it back in, let go, then try again.';
+  if(/lost|disconnected/i.test(m))return'The connection dropped. Check the cable, reconnect the board and flash again.';
+  return m;
+}
+$('flash').onclick=async()=>{
+  let transport,wrote=false;
+  busy=true;ready();bar(0);$('log').textContent='';
+  try{
+    // The port picker must open first: browsers only allow it right after a click.
+    const port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a}]});
+    say('Loading the flashing tool…');
+    const [{ESPLoader,Transport}]=await Promise.all([loadTool(),loadMd5()]);
+    say('Connecting to the board…');
+    transport=new Transport(port,false);
+    const loader=new ESPLoader({transport,baudrate:921600,terminal:{clean(){},writeLine:t=>log(t+'\n'),write:log}});
+    const chip=await loader.main();
+    if(!/ESP32-S3/i.test(chip))throw Error(`This is an ${chip}, not the ESP32-S3 this firmware needs. Nothing was written.`);
+    const eraseAll=$('erase').checked;
+    say(eraseAll?'Erasing the board. This can take a minute…':'Writing…');
+    await loader.writeFlash({
+      fileArray:[{data:image,address:0}],
+      flashMode:'keep',flashFreq:'keep',flashSize:'keep',eraseAll,compress:true,
+      calculateMD5Hash:d=>SparkMD5.ArrayBuffer.hash(d.slice().buffer),
+      reportProgress:(i,done,total)=>{const p=done/total*100;bar(p);say(`Writing… ${Math.round(p)}%`)}
+    });
+    wrote=true;bar(100);
+    await loader.after('hard_reset');
+    say('Done. If the screen stays dark, unplug the board and plug it in again.');
+  }catch(e){
+    log('\n'+(e&&e.stack||e)+'\n');
+    say(wrote?'Firmware written. Unplug the board and plug it in again to start it.':explain(e));
+  }finally{
+    try{if(transport)await transport.disconnect()}catch(e){}
+    busy=false;ready();
+  }
+};
+
+if(!usbOk){
+  $('blocked').hidden=false;
+  if(framed){
+    $('bh').textContent='Open this in Chrome to flash';
+    $('bt').textContent='Pages inside Claude can’t reach USB devices. Save this flasher as a file and open it in Chrome or Edge, or use the copy that GitHub hosts for you.';
+    if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{
+      if(!d)return;
+      $('save').hidden=false;
+      $('save').onclick=async()=>{
+        try{const r=await fetch('flasher.txt');if(!r.ok)throw Error();await d.save({filename:'pocket-panel-flasher.html',data:await r.text()});$('sm').textContent='Saved. Open pocket-panel-flasher.html in Chrome or Edge.'}
+        catch(e){$('sm').textContent='It wasn’t saved. The same file is web/index.html in the project zip.'}
+      };
+    });
+  }else{$('bh').textContent='This browser can’t flash the board';$('bt').textContent='Open this page in Chrome or Edge on a computer.'}
+}
+ready();
+// On your own site, the build puts firmware.bin beside this page.
+if(!framed&&location.protocol.startsWith('http'))fetch('firmware.bin').then(r=>r.ok?r.arrayBuffer():null).then(b=>{if(b&&!image)use(b,'Pocket Panel, latest build')}).catch(()=>{});
+}
+</script>
+</body>
+</html>
