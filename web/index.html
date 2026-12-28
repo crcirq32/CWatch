@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pocket Panel flasher</title>
-<meta name="claude:search" content="A web flasher for the Waveshare ESP32-S3-Touch-AMOLED-1.8 board. It shows a working on-screen preview of the Pocket Panel touch interface (timer, brightness, device info), writes a merged firmware .bin to the board over USB with Web Serial in Chrome or Edge, and walks through building and flashing. Steel grey, black and red. Also known as an ESP32 web installer or esptool page.">
+<meta name="claude:search" content="A web flasher for the Waveshare ESP32-S3-Touch-AMOLED-1.8 board. It checks the USB connection, saves a full backup of the board and lists the apps inside it, shows a working on-screen preview of the Pocket Panel touch interface (timer, brightness, device info), writes a merged firmware .bin to the board over USB with Web Serial in Chrome or Edge, and walks through building and flashing. Steel grey, black and red. Also known as an ESP32 web installer or esptool page.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -25,7 +25,7 @@ button{font:600 16px Inter,sans-serif;cursor:pointer}[hidden]{display:none!impor
 <style>
 .top{display:grid;grid-template-columns:minmax(0,1fr)}
 @media(min-width:680px){.top{grid-template-columns:minmax(330px,42%) minmax(0,1fr);min-height:640px}}
-.stage{background:#0b0d0f;color:#fff;display:grid;place-content:center;justify-items:center;gap:18px;padding:36px 16px}
+.stage{background:#0b0d0f;color:#fff;display:grid;place-content:start center;justify-items:center;gap:18px;padding:64px 16px 36px}
 .stage p{color:#a9b4bc;font-size:14px;text-align:center}
 .shell{padding:13px;border-radius:52px;background:linear-gradient(145deg,#4a5157,#23282c 40%,#14171a);box-shadow:0 0 0 1px #5b646b,0 30px 60px #000}
 .fit{width:276px;height:336px;overflow:hidden;border-radius:40px;background:#000}
@@ -54,6 +54,7 @@ button{font:600 16px Inter,sans-serif;cursor:pointer}[hidden]{display:none!impor
 .file{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .pick{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--ink);border-radius:8px;font-weight:600;cursor:pointer}
 .pick:focus-within{outline:3px solid var(--red);outline-offset:3px}.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.alt{background:none;color:var(--ink);min-height:52px}.alt:disabled{opacity:.5;cursor:not-allowed}#result{display:grid;gap:16px}
 .name{flex:1 1 200px;overflow-wrap:anywhere;color:var(--dim)}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:20px;height:20px;accent-color:var(--red);flex:none}
 .bar{height:14px;border-radius:7px;background:var(--bg);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
@@ -99,13 +100,27 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
       <button class="btn" id="save" hidden>Save the flasher</button>
       <p class="note" id="sm" role="status"></p>
     </div>
+    <div class="box">
+      <h3>Back up first</h3>
+      <p>Saves everything on the board, including the AI chatbot, to your computer. Nothing on the board is changed.</p>
+      <div class="file"><button class="btn" id="backup">Connect and back up</button><button class="pick alt" id="probe">Check connection</button></div>
+      <div class="bar" id="bbar" role="progressbar" aria-label="Backup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <p class="msg" id="bmsg" role="status">Plug in the board to begin. A backup takes several minutes.</p>
+      <div id="result" hidden>
+        <dl id="found"></dl>
+        <div class="file"><button class="btn" id="full">Save full backup</button><button class="pick alt" id="share">Save copy to share</button></div>
+        <p class="note">Keep the full backup private: it can hold your Wi-Fi password and the chatbot’s identity. The copy to share has the saved settings blanked, so use that one for analysis. It can’t fully restore the board.</p>
+      </div>
+    </div>
     <div class="box" id="tool">
-      <div class="file"><label class="pick">Choose firmware<input type="file" id="fw" accept=".bin"></label><span class="name" id="fn">No file chosen. Use a file ending in merged.bin.</span></div>
+      <h3>Flash firmware</h3>
+      <div class="file"><label class="pick">Choose firmware<input type="file" id="fw" accept=".bin"></label><span class="name" id="fn">No file chosen. It must be a compiled .bin file. The project zip holds source code, not a .bin.</span></div>
       <label class="chk"><input type="checkbox" id="erase"> Erase saved settings and files first</label>
+      <label class="chk"><input type="checkbox" id="okay"> I have a backup, and it’s fine to replace what’s on the board</label>
       <button class="btn" id="flash" disabled>Connect and flash</button>
       <div class="bar" id="bar" role="progressbar" aria-label="Flashing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
       <p class="msg" id="msg" role="status">Choose a firmware file to begin.</p>
-      <p class="note">This replaces the software now on the board, including Waveshare’s demo. Pocket Panel has not been tested on a real board yet; you can go back with the factory image at the end of this page.</p>
+      <p class="note">This replaces the software now on the board, including the AI chatbot. Pocket Panel has not been tested on a real board yet. To go back, tick Erase and flash your full backup here.</p>
       <details><summary>Log</summary><pre id="log"></pre></details>
     </div>
   </div>
@@ -122,16 +137,17 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
   <ol class="steps">
     <li><h3>1. Let GitHub build it</h3><ol>
       <li>Unzip the Pocket Panel project.</li>
-      <li>On github.com, create a public repository.</li>
+      <li>Open the CWatch repository on github.com. Free accounts need it to be public.</li>
       <li>In its Settings, open Pages and set Source to GitHub Actions.</li>
       <li>Choose “uploading an existing file” and drag in everything inside the project folder. Press Cmd+Shift+. in Finder first, so the hidden <code>.github</code> folder shows.</li>
       <li>Commit to <code>main</code>, then watch the Actions tab until the run turns green.</li></ol></li>
     <li><h3>2. Connect the board</h3><ol>
-      <li>Open your page in Chrome or Edge: <code>https://YOUR-NAME.github.io/YOUR-REPO/</code></li>
+      <li>Open your page in Chrome or Edge: <code>https://crcirq32.github.io/CWatch/</code></li>
       <li>Plug the board in with a USB-C cable that carries data, not only power.</li>
       <li>The page loads the new firmware by itself.</li></ol></li>
     <li><h3>3. Flash</h3><ol>
-      <li>Click Connect and flash.</li>
+      <li>Click Connect and back up, then save the file.</li>
+      <li>Tick the box to confirm, then click Connect and flash.</li>
       <li>Pick “USB JTAG/serial debug unit” and click Connect.</li>
       <li>Leave the cable in until the page says it is done.</li>
       <li>If the screen stays dark, unplug the board and plug it in again.</li></ol></li>
@@ -144,8 +160,14 @@ dl{margin:0}dl div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1
 .two ol,.two ul{margin:0;padding-left:20px;display:grid;gap:7px}
 </style>
 <section><div class="wrap two">
+  <div><h2>Is my computer seeing the board?</h2>
+    <p>Powering on proves nothing: the battery, or a charge-only cable, does that too. On a Mac, open Terminal and run:</p>
+    <p><code>ls /dev/cu.usbmodem*</code></p><ul>
+    <li>A name such as <code>/dev/cu.usbmodem1101</code> appears only while the board is plugged in: your Mac sees it.</li>
+    <li>“No matches found”: it doesn’t. Try a cable you have used to copy files, then plug straight into the Mac with no hub.</li>
+    <li>If macOS asks to allow an accessory, click Allow.</li></ul></div>
   <div><h2>If the board won’t connect</h2><ol>
-    <li>Unplug the board.</li><li>Hold BOOT while you plug it back in, then let go.</li><li>Click Connect and flash again.</li><li>When it finishes, unplug and replug to start the interface.</li></ol>
+    <li>Unplug the board.</li><li>Hold BOOT while you plug it back in, then let go.</li><li>Try again on this page.</li><li>When it finishes, unplug and replug to start the board.</li></ol>
     <p>Still nothing? Close Arduino IDE’s Serial Monitor, which holds the port, and try another cable.</p></div>
   <div><h2>What you need</h2><ul>
     <li>A USB-C data cable</li><li>Chrome or Edge on a computer. Safari can’t reach USB serial devices.</li><li>A free GitHub account for the build and the page</li><li>No driver, no Xcode and no paid tools</li></ul>
@@ -164,7 +186,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1
 </div></section>
 
 <section><div class="wrap two">
-  <div><h2>Go back to the factory demo</h2><p>Download Waveshare’s image for your board, choose it above and flash. The label on the back of the board says V1 or V2.</p></div>
+  <div><h2>Go back to the factory demo</h2><p>Your own full backup is the best way back. Without one, download Waveshare’s image for your board, choose it above and flash. The label on the back of the board says V1 or V2.</p></div>
   <div><p><a href="https://raw.githubusercontent.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.8/01fd3200370a4417b257e8a4c185a04ef931342a/firmware/ESP32-S3-Touch-AMOLED-1.8_FactoryOnly_20260915.bin">Factory image for V1</a></p><p><a href="https://raw.githubusercontent.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.8/01fd3200370a4417b257e8a4c185a04ef931342a/firmware/ESP32-S3-Touch-AMOLED-1.8_FactoryOnly_20261118.bin">Factory image for V2</a></p><p><a href="https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8/Firmware-Flashing">Waveshare’s flashing instructions</a></p></div>
 </div></section>
 </main>
@@ -194,18 +216,19 @@ $('bright').oninput=br;br();accent();draw();
 const $=i=>document.getElementById(i),framed=window.self!==window.top;
 const policy=document.permissionsPolicy||document.featurePolicy;
 const usbOk='serial' in navigator&&(!framed||!!(policy&&policy.allowsFeature&&policy.allowsFeature('serial')));
-let image=null,busy=false;
+let image=null,busy=false,dump=null;
 const say=t=>$('msg').textContent=t;
 const log=t=>{$('log').textContent+=t;$('log').scrollTop=1e9};
-const bar=p=>{$('bar').firstElementChild.style.width=p+'%';$('bar').setAttribute('aria-valuenow',Math.round(p))};
-const ready=()=>{$('flash').disabled=busy||!image||!usbOk;$('fw').disabled=$('erase').disabled=busy};
+const bar=(p,id='bar')=>{$(id).firstElementChild.style.width=p+'%';$(id).setAttribute('aria-valuenow',Math.round(p))};
+const bsay=t=>$('bmsg').textContent=t;
+const ready=()=>{$('flash').disabled=busy||!image||!usbOk||!$('okay').checked;$('backup').disabled=$('probe').disabled=busy||!usbOk;$('full').disabled=busy;$('share').disabled=busy||!dump||!table(dump).length;$('fw').disabled=$('erase').disabled=$('okay').disabled=busy};
 
 // Accept only a complete ESP32-S3 image that belongs at address 0, and drop
 // the empty padding that Arduino adds up to the full 16 MB.
 function check(d){
   if(d.length<0x10010||d[0]!==0xE9)throw Error('That is not a complete ESP32 firmware file. Choose the one ending in merged.bin.');
   if((d[12]|d[13]<<8)!==9)throw Error('That firmware is for a different chip. This board needs ESP32-S3 firmware.');
-  if(d[0x8000]!==0xAA||d[0x8001]!==0x50)throw Error('That file holds only part of the firmware. Choose the one ending in merged.bin.');
+  if(d[32]===0x32&&d[33]===0x54&&d[34]===0xCD&&d[35]===0xAB)throw Error('That file holds only part of the firmware. Choose the one ending in merged.bin.');
   let n=d.length;while(n&&d[n-1]===0xFF)n--;
   n=Math.min(d.length,Math.ceil(n/4096)*4096);
   if(n>16*1048576)throw Error('That firmware is larger than the board’s 16 MB of flash.');
@@ -228,7 +251,8 @@ function loadMd5(){
 }
 function explain(e){
   const m=String(e&&e.message||e);
-  if(e&&e.name==='NotFoundError')return'No board was chosen. Click Connect and flash to try again.';
+  if(e&&e.name==='NotFoundError')return'No board was chosen. If the list was empty, your computer isn’t seeing the board: see “Is my computer seeing the board?” below.';
+  if(e&&e.name==='NetworkError')return'The connection dropped or the port is in use. Reconnect the board, close other serial programs and try again.';
   if(e&&e.name==='SecurityError')return'This browser view blocks USB access. Open the page in its own Chrome or Edge tab.';
   if(/open serial|already open/i.test(m))return'Another program is using the board. Close Arduino IDE or its Serial Monitor and try again.';
   if(/import|fetch|module/i.test(m))return'The flashing tool could not be downloaded. Check your internet connection and try again.';
@@ -236,19 +260,90 @@ function explain(e){
   if(/lost|disconnected/i.test(m))return'The connection dropped. Check the cable, reconnect the board and flash again.';
   return m;
 }
+// The port picker must open first: browsers only allow it right after a click.
+async function connect(status,keep){
+  const port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a}]});
+  status('Loading the flashing tool…');
+  const [{ESPLoader,Transport}]=await Promise.all([loadTool(),loadMd5()]);
+  status('Connecting to the board…');
+  const transport=keep.transport=new Transport(port,false);
+  const loader=new ESPLoader({transport,baudrate:921600,terminal:{clean(){},writeLine:t=>log(t+'\n'),write:log}});
+  const chip=await loader.main();
+  if(!/ESP32-S3/i.test(chip))throw Error(`This is an ${chip}, not an ESP32-S3. Nothing was written.`);
+  return{loader,chip};
+}
+async function hangUp(keep){try{if(keep.transport)await keep.transport.disconnect()}catch(e){}busy=false;ready()}
+
+// ---- What is inside a flash image
+const word=(d,o)=>(d[o]|d[o+1]<<8|d[o+2]<<16|d[o+3]<<24)>>>0;
+const text=(d,o,n)=>{let t='';for(let i=o;i<o+n&&d[i];i++)t+=d[i]>31&&d[i]<127?String.fromCharCode(d[i]):'?';return t};
+function table(d){
+  const out=[];
+  for(let o=0x8000;o<0x8C00&&d[o]===0xAA&&d[o+1]===0x50;o+=32)
+    out.push({type:d[o+2],sub:d[o+3],at:word(d,o+4),size:word(d,o+8),name:text(d,o+12,16)});
+  return out;
+}
+function describe(d,p){
+  const mb=(p.size/1048576).toFixed(2)+' MB',o=p.at+32;
+  if(p.type!==0)return mb;
+  if(o+256>d.length||word(d,o)!==0xABCD5432)return mb+', empty app slot';
+  return `${mb}, app “${text(d,o+48,32)}” ${text(d,o+16,32)}, built ${text(d,o+96,16)}`;
+}
+function report(d){
+  const rows=table(d).map(p=>[p.name,describe(d,p)]);
+  if(!rows.length)rows.push(['Contents','No partition list found. The flash may be encrypted, but the backup is still complete.']);
+  const xz=/xiaozhi/i.test(new TextDecoder('latin1').decode(d));
+  rows.push(['XiaoZhi chatbot',xz?'Found':'Name not found']);
+  $('found').replaceChildren(...rows.map(([k,v])=>{const r=document.createElement('div'),a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=v;r.append(a,b);return r}));
+  $('result').hidden=false;
+}
+// Settings, encryption keys and crash dumps can hold passwords, so blank them.
+function shareable(d){
+  const c=d.slice();
+  for(const p of table(d))if(p.type===1&&[2,3,4].includes(p.sub))c.fill(0xFF,p.at,p.at+p.size);
+  return c;
+}
+function saveFile(d,name){
+  const a=document.createElement('a'),u=URL.createObjectURL(new Blob([d],{type:'application/octet-stream'}));
+  a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
+$('full').onclick=()=>saveFile(dump,'board-full-backup-PRIVATE.bin');
+$('share').onclick=()=>saveFile(shareable(dump),'board-copy-to-share.bin');
+$('okay').onchange=ready;
+
+$('probe').onclick=async()=>{
+  const keep={};busy=true;ready();$('log').textContent='';
+  try{
+    const{loader,chip}=await connect(bsay,keep),size=await loader.detectFlashSize();
+    await loader.after('hard_reset');
+    bsay(`Connected. Found ${chip} with ${size} of flash.`);
+  }catch(e){log('\n'+(e&&e.stack||e)+'\n');bsay(explain(e))}
+  await hangUp(keep);
+};
+$('backup').onclick=async()=>{
+  const keep={};busy=true;ready();bar(0,'bbar');$('log').textContent='';
+  try{
+    const{loader}=await connect(bsay,keep);
+    const size=(parseInt(await loader.detectFlashSize())||16)*1048576,step=0x40000,out=new Uint8Array(size);
+    for(let at=0;at<size;at+=step){
+      for(let tries=1;;tries++){
+        const part=await loader.readFlash(at,step,(x,got)=>{const p=(at+got)/size*100;bar(p,'bbar');bsay(`Reading… ${Math.floor(p)}%. Keep this tab open.`)});
+        const want=String(await loader.flashMd5sum(at,step)).toLowerCase();
+        if(part.length===step&&SparkMD5.ArrayBuffer.hash(part.slice().buffer)===want){out.set(part,at);break}
+        if(tries===3)throw Error('Part of the backup did not match the board after three tries. Try another cable or USB port.');
+      }
+    }
+    dump=out;report(out);bar(100,'bbar');
+    bsay('Backup read and verified. Save it now: it is lost when this tab closes.');
+    try{await loader.after('hard_reset')}catch(e){}
+  }catch(e){log('\n'+(e&&e.stack||e)+'\n');bsay(explain(e))}
+  await hangUp(keep);
+};
 $('flash').onclick=async()=>{
-  let transport,wrote=false;
+  const keep={};let wrote=false;
   busy=true;ready();bar(0);$('log').textContent='';
   try{
-    // The port picker must open first: browsers only allow it right after a click.
-    const port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a}]});
-    say('Loading the flashing tool…');
-    const [{ESPLoader,Transport}]=await Promise.all([loadTool(),loadMd5()]);
-    say('Connecting to the board…');
-    transport=new Transport(port,false);
-    const loader=new ESPLoader({transport,baudrate:921600,terminal:{clean(){},writeLine:t=>log(t+'\n'),write:log}});
-    const chip=await loader.main();
-    if(!/ESP32-S3/i.test(chip))throw Error(`This is an ${chip}, not the ESP32-S3 this firmware needs. Nothing was written.`);
+    const{loader}=await connect(say,keep);
     const eraseAll=$('erase').checked;
     say(eraseAll?'Erasing the board. This can take a minute…':'Writing…');
     await loader.writeFlash({
@@ -263,16 +358,14 @@ $('flash').onclick=async()=>{
   }catch(e){
     log('\n'+(e&&e.stack||e)+'\n');
     say(wrote?'Firmware written. Unplug the board and plug it in again to start it.':explain(e));
-  }finally{
-    try{if(transport)await transport.disconnect()}catch(e){}
-    busy=false;ready();
   }
+  await hangUp(keep);
 };
 
 if(!usbOk){
   $('blocked').hidden=false;
   if(framed){
-    $('bh').textContent='Open this in Chrome to flash';
+    $('bh').textContent='Open this in Chrome to use USB';
     $('bt').textContent='Pages inside Claude can’t reach USB devices. Save this flasher as a file and open it in Chrome or Edge, or use the copy that GitHub hosts for you.';
     if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{
       if(!d)return;
@@ -286,7 +379,7 @@ if(!usbOk){
 }
 ready();
 // On your own site, the build puts firmware.bin beside this page.
-if(!framed&&location.protocol.startsWith('http'))fetch('firmware.bin').then(r=>r.ok?r.arrayBuffer():null).then(b=>{if(b&&!image)use(b,'Pocket Panel, latest build')}).catch(()=>{});
+if(!framed&&location.protocol.startsWith('http'))fetch('firmware.bin').then(r=>{if(!r.ok&&!image)$('fn').textContent='No built firmware found beside this page. Check the Actions tab on GitHub.';return r.ok?r.arrayBuffer():null}).then(b=>{if(b&&!image)use(b,'Pocket Panel, latest build')}).catch(()=>{});
 }
 </script>
 </body>

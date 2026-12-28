@@ -1,0 +1,58 @@
+name: Build firmware and publish flasher
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+  FQBN: esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 support and libraries
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.10
+          arduino-cli lib install "lvgl@9.4.0" "GFX Library for Arduino@1.6.9"
+          cp firmware/lv_conf.h "$(arduino-cli config get directories.user)/libraries/lv_conf.h"
+
+      - name: Compile
+        run: arduino-cli compile --fqbn "$FQBN" --output-dir build firmware/pocket_panel
+
+      - name: Put the firmware beside the flasher page
+        run: |
+          mkdir -p site
+          cp web/index.html site/
+          python3 web/trim_firmware.py build/pocket_panel.ino.merged.bin site/firmware.bin
+
+      # Downloadable from the run's page even if Pages is not set up yet.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: site/firmware.bin
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
