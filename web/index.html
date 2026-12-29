@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pocket Panel flasher</title>
-<meta name="claude:search" content="A web flasher for the Waveshare ESP32-S3-Touch-AMOLED-1.8 board. It checks the USB connection, saves a full backup of the board and lists the apps inside it, shows a working on-screen preview of the Pocket Panel touch interface (timer, brightness, device info), writes a merged firmware .bin to the board over USB with Web Serial in Chrome or Edge, and walks through building and flashing. Steel grey, black and red. Also known as an ESP32 web installer or esptool page.">
+<meta name="claude:search" content="A web flasher for the Waveshare ESP32-S3-Touch-AMOLED-1.8 board. It checks the USB connection, extracts all the firmware from the board, splits it into separate app files, and gives Mac Terminal commands for finding a board that is not detected, shows a working on-screen preview of the Pocket Panel touch interface (timer, brightness, device info), writes a merged firmware .bin to the board over USB with Web Serial in Chrome or Edge, and walks through building and flashing. Steel grey, black and red. Also known as an ESP32 web installer or esptool page.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -58,7 +58,7 @@ button{font:600 16px Inter,sans-serif;cursor:pointer}[hidden]{display:none!impor
 .name{flex:1 1 200px;overflow-wrap:anywhere;color:var(--dim)}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:20px;height:20px;accent-color:var(--red);flex:none}
 .bar{height:14px;border-radius:7px;background:var(--bg);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
-.msg{font-weight:500}.note{font-size:14px;color:var(--dim)}
+.msg{font-weight:500}.note{font-size:14px;color:var(--dim)}.part{font-size:15px;background:none;color:var(--ink)}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dim)}
 </style>
@@ -101,14 +101,18 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
       <p class="note" id="sm" role="status"></p>
     </div>
     <div class="box">
-      <h3>Back up first</h3>
-      <p>Saves everything on the board, including the AI chatbot, to your computer. Nothing on the board is changed.</p>
-      <div class="file"><button class="btn" id="backup">Connect and back up</button><button class="pick alt" id="probe">Check connection</button></div>
+      <h3>Firmware extractor</h3>
+      <p>Copies everything off the board, including the AI chatbot, and splits it into separate files. Nothing on the board is changed.</p>
+      <p class="note"><a href="#mac">Mac not finding the board? Start here.</a></p>
+      <div class="file"><button class="btn" id="backup">Connect and extract</button><button class="pick alt" id="probe">Check connection</button></div>
       <div class="bar" id="bbar" role="progressbar" aria-label="Backup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-      <p class="msg" id="bmsg" role="status">Plug in the board to begin. A backup takes several minutes.</p>
+      <p class="msg" id="bmsg" role="status">Plug in the board to begin. Extracting takes several minutes.</p>
+      <div class="file"><label class="pick">Open a saved backup<input type="file" id="old" accept=".bin"></label><span class="note">Splits a full backup you already have. No board needed.</span></div>
       <div id="result" hidden>
         <dl id="found"></dl>
         <div class="file"><button class="btn" id="full">Download full backup</button><button class="pick alt" id="share">Download OldDeviceBackUp.zip</button></div>
+        <h3>Separate parts</h3>
+        <div class="file" id="parts"></div>
         <p class="note"><strong>Full backup:</strong> restores the whole board. Keep it on your computer and out of GitHub, because it can hold your Wi-Fi password and the chatbot’s identity.</p>
         <p class="note"><strong>OldDeviceBackUp.zip:</strong> the firmware and apps with saved settings, keys and crash dumps blanked, plus a list of contents. This is the one to upload.</p>
         <h3>Upload OldDeviceBackUp.zip to GitHub</h3>
@@ -142,43 +146,81 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
 .steps>li{border-top:3px solid var(--ink);padding-top:16px;display:grid;gap:10px;align-content:start}
 .steps ol{margin:0;padding-left:20px;display:grid;gap:7px}
 </style>
-<section class="white"><div class="wrap">
-  <div class="head"><h2>Flash it from the browser</h2><p>GitHub compiles the firmware and hosts this page, so you install nothing on your Mac.</p></div>
-  <ol class="steps">
-    <li><h3>1. Let GitHub build it</h3><ol>
-      <li>Unzip the Pocket Panel project.</li>
-      <li>Open the CWatch repository on github.com. Free accounts need it to be public.</li>
-      <li>In its Settings, open Pages and set Source to GitHub Actions.</li>
-      <li>Choose “uploading an existing file” and drag in everything inside the project folder. Press Cmd+Shift+. in Finder first, so the hidden <code>.github</code> folder shows.</li>
-      <li>Commit to <code>main</code>, then watch the Actions tab until the run turns green.</li></ol></li>
-    <li><h3>2. Connect the board</h3><ol>
-      <li>Open your page in Chrome or Edge: <code>https://crcirq32.github.io/CWatch/</code></li>
-      <li>Plug the board in with a USB-C cable that carries data, not only power.</li>
-      <li>The page loads the new firmware by itself.</li></ol></li>
-    <li><h3>3. Flash</h3><ol>
-      <li>Click Connect and back up, then save the file.</li>
-      <li>Tick the box to confirm, then click Connect and flash.</li>
-      <li>Pick “USB JTAG/serial debug unit” and click Connect.</li>
-      <li>Leave the cable in until the page says it is done.</li>
-      <li>If the screen stays dark, unplug the board and plug it in again.</li></ol></li>
-  </ol>
-</div></section>
-
 <style>
 .two{display:grid;gap:36px 56px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.two>div{display:grid;gap:14px;align-content:start}
 dl{margin:0}dl div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:12px;padding:11px 0;border-top:1px solid var(--line)}dt{color:var(--dim)}dd{margin:0;font-weight:500}
 .two ol,.two ul{margin:0;padding-left:20px;display:grid;gap:7px}
 </style>
+<style>
+.cmd{display:flex;align-items:stretch;background:#0b0d0f;color:#f1f4f6;border-radius:8px;overflow:hidden}
+.cmd code{flex:1;padding:13px 14px;white-space:pre-wrap}.cmd button{flex:none;min-width:72px;min-height:48px;border:0;border-left:1px solid #3a4249;background:none;color:#fff;font-size:14px}
+.cmd button:focus-visible{outline-offset:-4px}
+.res{display:grid;gap:0;margin:0}.res div{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
+#mac h3{font-size:21px}#mac .two{grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr))}
+</style>
+<section id="mac"><div class="wrap">
+  <div class="head"><h2>Get your Mac to see the board</h2><p>No flasher or extractor can reach the board until macOS sees it on USB. Work through these in order. A lit screen proves only that the board has power.</p></div>
+  <div class="two">
+    <div><h3>1. Test the cable and port</h3>
+      <p>Paste this in Terminal, then plug and unplug the board while it runs. Press Control+C to stop.</p>
+      <div class="cmd"><code>while true; do clear; date; ls /dev | grep cu.usbmodem || echo "board not found"; sleep 1; done</code></div>
+      <p>A line such as <code>cu.usbmodem1101</code> should come and go with the cable. If it never appears:</p>
+      <ul><li>Swap the cable. Many USB-C cables only charge. Use one that has copied files or photos.</li><li>Plug straight into the Mac, with no hub, dock or monitor.</li><li>Unlock the Mac and look for “Allow accessory to connect?”, then click Allow.</li><li>Try the Mac’s other USB port.</li></ul></div>
+    <div><h3>2. Use download mode</h3>
+      <p>This starts the chip’s built-in loader, so nothing installed on the board can block USB.</p>
+      <ol><li>Unplug the USB cable.</li><li>Hold PWR for at least 7 seconds to switch the board fully off. With a battery fitted, unplugging doesn’t turn it off.</li><li>Hold BOOT and keep holding it.</li><li>Plug in the cable. If a battery is fitted, also press PWR once.</li><li>Count to three, then let go of BOOT.</li></ol>
+      <p>The screen stays dark. That is normal: check Terminal for the port.</p></div>
+    <div><h3>3. Verify that it’s the right device</h3>
+      <p>This asks macOS for every USB device, even one with no serial port.</p>
+      <div class="cmd"><code>ioreg -r -c IOUSBHostDevice -w0 -l | grep -E '"(USB Product Name|idVendor|idProduct)"'</code></div>
+      <p>Look for <code>"idVendor" = 12346</code>. That is Espressif, the maker of the chip (303a in hexadecimal). The name is usually “USB JTAG/serial debug unit”.</p>
+      <p>If the port exists but won’t open, see what is using it:</p>
+      <div class="cmd"><code>lsof /dev/cu.usbmodem*</code></div></div>
+    <div><h3>4. Read the result</h3>
+      <dl class="res">
+        <div><dt>Port and 12346 both show</dt><dd>Connected. Click Connect and extract above.</dd></div>
+        <div><dt>12346 shows, but no port</dt><dd>The board’s software is holding USB. Use download mode.</dd></div>
+        <div><dt>Neither shows</dt><dd>No data is reaching the Mac. Change the cable or port, then use download mode.</dd></div>
+        <div><dt>Neither, with two good cables and download mode</dt><dd>Try another computer. If that fails too, the board’s USB port may be faulty: contact Waveshare.</dd></div>
+      </dl></div>
+  </div>
+</div></section>
+
+<section class="white"><div class="wrap two">
+  <div><h2>Do it all from Terminal</h2>
+    <p>This script runs the checks above and explains what it finds. It can also extract and flash without Chrome.</p>
+    <div class="cmd"><code>curl -fsSLO https://crcirq32.github.io/CWatch/cwatch.sh</code></div>
+    <div class="cmd"><code>bash cwatch.sh check</code></div>
+    <p class="note">Extracting and flashing install Espressif’s esptool into a <code>.cwatch</code> folder in your home folder. They need Python 3; the script tells you if it’s missing.</p></div>
+  <div><h3>Commands</h3><dl>
+    <div><dt>check</dt><dd>Says whether the Mac sees the board, and what to do if not</dd></div>
+    <div><dt>watch</dt><dd>Plug-in test that catches a bad cable or port</dd></div>
+    <div><dt>extract</dt><dd>Copies the whole board to CWatch-backups in your home folder, and splits it into parts</dd></div>
+    <div><dt>flash</dt><dd>Installs Pocket Panel, after asking you to confirm</dd></div>
+    <div><dt>restore FILE</dt><dd>Puts a full backup back</dd></div></dl></div>
+</div></section>
+
+<section class="white"><div class="wrap">
+  <div class="head"><h2>Flash it from the browser</h2><p>GitHub compiles the firmware and hosts this page, so you install nothing on your Mac.</p></div>
+  <ol class="steps">
+    <li><h3>1. Connect the board</h3><ol>
+      <li>Open your page in Chrome or Edge: <code>https://crcirq32.github.io/CWatch/</code></li>
+      <li>Plug the board in with a USB-C cable that carries data, not only power.</li>
+      <li>The page loads the new firmware by itself.</li></ol></li>
+    <li><h3>2. Extract, then flash</h3><ol>
+      <li>Click Connect and extract, then save the full backup.</li>
+      <li>Tick the box to confirm, then click Connect and flash.</li>
+      <li>Pick “USB JTAG/serial debug unit” and click Connect.</li>
+      <li>Leave the cable in until the page says it is done.</li>
+      <li>If the screen stays dark, unplug the board, hold PWR for 7 seconds, then plug it in again.</li></ol></li>
+    <li><h3>3. Change it later</h3><ol>
+      <li>Edit <code>firmware/pocket_panel/ui.h</code> in the CWatch repository and commit to <code>main</code>.</li>
+      <li>Wait for the Actions tab to turn green.</li>
+      <li>Refresh this page and flash again.</li></ol></li>
+  </ol>
+</div></section>
+
 <section><div class="wrap two">
-  <div><h2>Is my computer seeing the board?</h2>
-    <p>Powering on proves nothing: the battery, or a charge-only cable, does that too. On a Mac, open Terminal and run:</p>
-    <p><code>ls /dev/cu.usbmodem*</code></p><ul>
-    <li>A name such as <code>/dev/cu.usbmodem1101</code> appears only while the board is plugged in: your Mac sees it.</li>
-    <li>“No matches found”: it doesn’t. Try a cable you have used to copy files, then plug straight into the Mac with no hub.</li>
-    <li>If macOS asks to allow an accessory, click Allow.</li></ul></div>
-  <div><h2>If the board won’t connect</h2><ol>
-    <li>Unplug the board.</li><li>Hold BOOT while you plug it back in, then let go.</li><li>Try again on this page.</li><li>When it finishes, unplug and replug to start the board.</li></ol>
-    <p>Still nothing? Close Arduino IDE’s Serial Monitor, which holds the port, and try another cable.</p></div>
   <div><h2>What you need</h2><ul>
     <li>A USB-C data cable</li><li>Chrome or Edge on a computer. Safari can’t reach USB serial devices.</li><li>A free GitHub account for the build and the page</li><li>No driver, no Xcode and no paid tools</li></ul>
     <p>Xcode builds apps for Apple devices and can’t target this board. Arduino IDE or ESP-IDF can.</p></div>
@@ -201,6 +243,13 @@ dl{margin:0}dl div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1
 </div></section>
 </main>
 
+<script>
+document.querySelectorAll('.cmd').forEach(c=>{
+  const b=document.createElement('button'),code=c.querySelector('code');b.textContent='Copy';b.setAttribute('aria-label','Copy command');
+  b.onclick=async()=>{try{await navigator.clipboard.writeText(code.textContent);b.textContent='Copied'}catch(e){getSelection().selectAllChildren(code);b.textContent='Press ⌘C'}setTimeout(()=>b.textContent='Copy',2000)};
+  c.append(b);
+});
+</script>
 <script>
 { // Interface preview
 const $=i=>document.getElementById(i),A=['#ff4a3d','#38d991','#4aa3ff'],scr=$('scr'),pages=$('pages'),tabs=[...$('tabs').children],dots=[...$('dots').children];
@@ -231,7 +280,7 @@ const say=t=>$('msg').textContent=t;
 const log=t=>{$('log').textContent+=t;$('log').scrollTop=1e9};
 const bar=(p,id='bar')=>{$(id).firstElementChild.style.width=p+'%';$(id).setAttribute('aria-valuenow',Math.round(p))};
 const bsay=t=>$('bmsg').textContent=t;
-const ready=()=>{$('flash').disabled=busy||!image||!usbOk||!$('okay').checked;$('backup').disabled=$('probe').disabled=busy||!usbOk;$('full').disabled=busy;$('share').disabled=$('up').disabled=busy||!dump||!table(dump).length;$('fw').disabled=$('erase').disabled=$('okay').disabled=busy};
+const ready=()=>{$('flash').disabled=busy||!image||!usbOk||!$('okay').checked;$('backup').disabled=$('probe').disabled=busy||!usbOk;$('old').disabled=busy;$('full').disabled=busy;$('share').disabled=$('up').disabled=busy||!dump||!table(dump).length;$('fw').disabled=$('erase').disabled=$('okay').disabled=busy};
 
 // Accept only a complete ESP32-S3 image that belongs at address 0, and drop
 // the empty padding that Arduino adds up to the full 16 MB.
@@ -261,12 +310,12 @@ function loadMd5(){
 }
 function explain(e){
   const m=String(e&&e.message||e);
-  if(e&&e.name==='NotFoundError')return'No board was chosen. If the list was empty, your computer isn’t seeing the board: see “Is my computer seeing the board?” below.';
+  if(e&&e.name==='NotFoundError')return'No board was chosen. If the list was empty, your computer isn’t seeing the board: follow “Get your Mac to see the board” below.';
   if(e&&e.name==='NetworkError')return'The connection dropped or the port is in use. Reconnect the board, close other serial programs and try again.';
   if(e&&e.name==='SecurityError')return'This browser view blocks USB access. Open the page in its own Chrome or Edge tab.';
   if(/open serial|already open/i.test(m))return'Another program is using the board. Close Arduino IDE or its Serial Monitor and try again.';
   if(/import|fetch|module/i.test(m))return'The flashing tool could not be downloaded. Check your internet connection and try again.';
-  if(/connect|sync|timeout|packet/i.test(m))return'The board did not answer. Unplug it, hold BOOT while plugging it back in, let go, then try again.';
+  if(/connect|sync|timeout|packet/i.test(m))return'The board did not answer. Put it in download mode, as shown under “Get your Mac to see the board”, then try again.';
   if(/lost|disconnected/i.test(m))return'The connection dropped. Check the cable, reconnect the board and flash again.';
   return m;
 }
@@ -305,6 +354,13 @@ function report(d){
   const xz=/xiaozhi/i.test(new TextDecoder('latin1').decode(d));
   rows.push(['XiaoZhi chatbot',xz?'Found':'Name not found']);
   $('found').replaceChildren(...rows.map(([k,v])=>{const r=document.createElement('div'),a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=v;r.append(a,b);return r}));
+  const inside=[{name:'bootloader',at:0,size:0x8000,type:1},{name:'partition-table',at:0x8000,size:0x1000,type:1},...table(d)];
+  $('parts').replaceChildren(...(table(d).length?inside:[]).map((p,i)=>{
+    const b=document.createElement('button'),secret=p.type===1&&[2,3,4].includes(p.sub);
+    b.className='pick part';b.textContent=p.name+(secret?' (private)':'');
+    b.onclick=()=>saveFile(d.slice(p.at,p.at+p.size),`${String(i).padStart(2,'0')}-${p.name.replace(/[^\w.-]/g,'_')}${secret?'-PRIVATE':''}.bin`);
+    return b;
+  }));
   $('result').hidden=false;
 }
 // Settings, encryption keys and crash dumps can hold passwords, so blank them.
@@ -376,6 +432,12 @@ $('share').onclick=async()=>{
   ready();
 };
 $('okay').onchange=ready;
+$('old').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const d=new Uint8Array(await f.arrayBuffer());e.target.value='';
+  if(d[0]!==0xE9||!table(d).length)return bsay('That isn’t a full backup. Choose a .bin that was read from the whole board.');
+  dump=d;report(d);ready();bsay(`Opened ${f.name}. Its parts are listed below.`);
+};
 
 $('probe').onclick=async()=>{
   const keep={};busy=true;ready();$('log').textContent='';
@@ -420,10 +482,10 @@ $('flash').onclick=async()=>{
     });
     wrote=true;bar(100);
     await loader.after('hard_reset');
-    say('Done. If the screen stays dark, unplug the board and plug it in again.');
+    say('Done. If the screen stays dark, unplug the board, hold PWR for 7 seconds, then plug it in again.');
   }catch(e){
     log('\n'+(e&&e.stack||e)+'\n');
-    say(wrote?'Firmware written. Unplug the board and plug it in again to start it.':explain(e));
+    say(wrote?'Firmware written. To start it, unplug the board, hold PWR for 7 seconds, then plug it in again.':explain(e));
   }
   await hangUp(keep);
 };

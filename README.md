@@ -4,10 +4,27 @@ A three-page touch interface for the Waveshare ESP32-S3-Touch-AMOLED-1.8, with a
 
 ## Back up the board first
 
-Flashing replaces everything on the board, including its AI chatbot. Open the flasher in Chrome or Edge, click **Connect and back up**, and download both files.
+Flashing replaces everything on the board, including its AI chatbot. Open the flasher in Chrome or Edge, click **Connect and extract**, and download the files.
 
 - **Full backup** restores the whole board. Keep it private and never commit it: it can hold your Wi-Fi password and device keys. `.gitignore` excludes `.bin` files for that reason.
 - **OldDeviceBackUp.zip** holds the firmware and apps with saved settings blanked. That is the copy to upload to this repository. The flasher can upload it for you with a fine-grained GitHub token (this repository only, Contents: Read and write). It never replaces an existing backup.
+
+## If your Mac doesn't detect the board
+
+```
+curl -fsSLO https://crcirq32.github.io/CWatch/cwatch.sh
+bash cwatch.sh check
+```
+
+`check` says whether macOS sees the board and what to do if it doesn't. `watch` tests a cable or port. `extract` copies the whole board to `~/CWatch-backups` and splits it into parts, `flash` installs Pocket Panel, and `restore FILE` puts a backup back.
+
+**Download mode**, which gets past anything on the board that keeps USB off:
+
+1. Unplug the cable.
+2. Hold **PWR** for at least 7 seconds. With a battery fitted, unplugging alone doesn't turn the board off.
+3. Hold **BOOT** and keep holding it.
+4. Plug in the cable. If a battery is fitted, also press **PWR** once.
+5. Count to three and let go. The screen stays dark.
 
 ## Flash it from the browser
 
@@ -17,7 +34,7 @@ Flashing replaces everything on the board, including its AI chatbot. Open the fl
 4. Wait for the run in the **Actions** tab to turn green.
 5. Open `https://crcirq32.github.io/CWatch/` in Chrome or Edge, plug in the board, and click **Connect and flash**.
 
-If the board doesn't connect, unplug it, hold **BOOT** while plugging it back in, let go, and try again.
+If the board doesn't connect, use download mode, above.
 
 ## Use Arduino IDE instead
 
@@ -34,6 +51,7 @@ If the board doesn't connect, unplug it, hold **BOOT** while plugging it back in
 | `firmware/pocket_panel/ui.h` | Pages, colours, buttons |
 | `firmware/pocket_panel/board.h` | Pins, touch, battery |
 | `firmware/pocket_panel/pocket_panel.ino` | Startup, display and touch wiring to LVGL |
-| `web/index.html` | The flasher page |
+| `web/index.html` | The flasher and extractor page |
+| `tools/cwatch.sh` | The Mac script |
 
 Every push to the default branch rebuilds the firmware and updates the flasher.

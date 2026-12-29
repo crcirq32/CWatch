@@ -41,7 +41,7 @@ jobs:
       - name: Put the firmware beside the flasher page
         run: |
           mkdir -p site
-          cp web/index.html site/
+          cp web/index.html tools/cwatch.sh site/
           python3 web/trim_firmware.py build/pocket_panel.ino.merged.bin site/firmware.bin
 
       # Downloadable from the run's page even if Pages is not set up yet.
