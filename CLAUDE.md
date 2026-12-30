@@ -1,0 +1,32 @@
+# CWatch
+
+Firmware for a Waveshare ESP32-S3-Touch-AMOLED-1.8 used as a watch, plus the web page that flashes it. The owner is not a programmer and often sends requests by voice from the watch, so allow for misheard words.
+
+## Where things are
+
+- `firmware/pocket_panel/ui.cpp`: every screen (LVGL 9.4, 368 x 448, rounded corners: keep 24 px clear at the sides)
+- `firmware/pocket_panel/hw.h`: everything the screens may ask of the hardware. Screens include only this and LVGL.
+- `hw_ask.cpp` microphone and Claude, `hw_wifi.cpp` Wi-Fi, time and Wi-Fi check, `hw_bluetooth.cpp` media remote, `board.cpp` chips
+- `tests/sim/sim.cpp`: runs the real screens on a computer with pretend hardware, checks behaviour and saves pictures
+- `web/index.html`: flasher, backup and setup page, one file with no build step
+
+## Rules
+
+- LVGL is used only from the main loop. Other tasks pass data through the functions in `hw.h`, which must return quickly.
+- No secrets in the repository: it is public. Keys live in the watch's flash and arrive over USB.
+- The watch never sends a feature request without the person pressing Send, and never retries one.
+- The Wi-Fi check looks only at the network the watch has joined.
+- When you add a function to `hw.h`, add a pretend version to `sim.cpp`, and visit any new screen there.
+- Text on the watch: short, plain, sentence case. `font_text` has Greek and maths; the Montserrat fonts are ASCII only.
+- The app partition is 3 MB. Check the size that the compile step prints.
+
+## Testing
+
+Screens (LVGL 9.4.0 source from github.com/lvgl/lvgl):
+
+    cmake -S tests/sim -B /tmp/sim -DLVGL_DIR=/path/to/lvgl && cmake --build /tmp/sim -j4
+    mkdir -p shots && ASAN_OPTIONS=detect_leaks=0 /tmp/sim/sim
+
+Look at the pictures in `shots/`. The ESP32 compiler may not be available where you work: push a `claude/` branch and GitHub Actions compiles it. Wait for that to pass before you say the change works, and say that it has not been tried on the watch.
+
+Work on a `claude/` branch and open a pull request. Merging to `main` publishes new firmware to the flasher page.

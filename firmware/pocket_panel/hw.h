@@ -1,0 +1,79 @@
+// What the interface needs from the watch. The .cpp files next to this one
+// implement it on the real board; tests/sim implements it on a computer.
+#pragma once
+#include <stdint.h>
+#include <time.h>
+
+#define SCREEN_W 368
+#define SCREEN_H 448
+
+// ---- Saved settings
+struct Settings {
+  int brightness = 80;    // 10 to 100
+  int saturation = 100;   // 0 to 200, 100 is unchanged
+  bool mono = false;      // black and white
+  bool bluetooth = false;
+  bool alarmOn = false;
+  int alarmHour = 7;      // 0 to 23
+  int alarmMinute = 0;
+};
+extern Settings settings;
+void hwSaveSettings();
+void hwApplyDisplay();  // brightness, saturation and black and white
+
+// ---- Time, battery, sound
+bool hwTime(struct tm *out);  // false until the time is known
+int hwBattery();              // percent, or -1 with no battery
+bool hwCharging();
+void hwChime(bool on);        // repeating beeps for the alarm and timer
+const char *hwBoardName();
+
+// ---- Wi-Fi
+enum WifiState { WIFI_NONE, WIFI_JOINING, WIFI_JOINED, WIFI_FAILED };
+struct WifiNet {
+  char ssid[33];
+  int rssi;
+  bool locked;
+};
+WifiState hwWifiState();
+const char *hwWifiName();
+const char *hwWifiAddress();
+int hwRssi();
+void hwWifiScan();
+int hwWifiScanCount();  // -1 while scanning
+bool hwWifiScanItem(int i, WifiNet *out);
+void hwWifiJoin(const char *ssid, const char *password);
+void hwWifiForget();
+
+// ---- Wi-Fi check
+enum CheckLevel { CHECK_WAIT, CHECK_GOOD, CHECK_WARN, CHECK_BAD };
+struct CheckRow {
+  char name[16];
+  char detail[72];
+  CheckLevel level;
+};
+#define CHECK_ROWS 8
+void hwCheckStart();
+bool hwCheckRunning();
+bool hwCheckRow(int i, CheckRow *out);  // a safe copy
+
+// ---- Ask
+enum AskState { ASK_IDLE, ASK_LISTENING, ASK_HEARING, ASK_THINKING, ASK_ANSWERING, ASK_DONE, ASK_ERROR, ASK_CONFIRM };
+// ASK_CONFIRM: the answer text is a feature request waiting for a yes or no.
+AskState hwAskState();
+bool hwAskHasKey();
+void hwAskListen();               // record, then transcribe and answer
+void hwAskFinish();               // stop recording now and send it
+void hwAskText(const char *question);
+void hwAskSendRequest();          // yes to ASK_CONFIRM
+void hwAskCancel();
+void hwAskNewChat();
+int hwAskLevel();                 // microphone level, 0 to 100
+// Copies the text when it has changed since *version; returns false if it hasn't.
+bool hwAskRead(uint32_t *version, char *question, int questionSize, char *answer, int answerSize);
+
+// ---- Bluetooth media remote
+enum RemoteKey { KEY_NEXT = 1, KEY_PREVIOUS = 2, KEY_PLAY = 4, KEY_LOUDER = 8, KEY_QUIETER = 16 };
+void hwBluetooth(bool on);
+bool hwBluetoothLinked();
+void hwRemoteKey(RemoteKey key);

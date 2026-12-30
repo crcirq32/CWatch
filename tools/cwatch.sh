@@ -5,7 +5,7 @@
 #   bash cwatch.sh watch            Unplug/plug test, to find a bad cable or port
 #   bash cwatch.sh extract          Copy everything off the board and split it into parts
 #   bash cwatch.sh split FILE.bin   Split a backup you already have
-#   bash cwatch.sh flash [FILE]     Install Pocket Panel, or FILE if you give one
+#   bash cwatch.sh flash [FILE]     Install CWatch, or FILE if you give one
 #   bash cwatch.sh restore FILE     Put a full backup back on the board
 #
 # extract, flash and restore install Espressif's esptool into ~/.cwatch/venv the first time.
@@ -243,14 +243,14 @@ flash() {
   need_esptool
   local file="${1:-}" answer
   if [ -z "$file" ]; then
-    file="$HOME_DIR/pocket-panel.bin"
-    say "Downloading Pocket Panel..."
+    file="$HOME_DIR/cwatch.bin"
+    say "Downloading CWatch..."
     curl -fsSL "$FIRMWARE_URL" -o "$file" || fail "Could not download $FIRMWARE_URL"
   fi
   if ls "$BACKUPS"/*/board-full-backup-PRIVATE.bin >/dev/null 2>&1; then
     say "You have a full backup in $BACKUPS."
   else
-    say "WARNING: no backup found in $BACKUPS. The AI chatbot will be lost."
+    say "WARNING: no backup found in $BACKUPS. What is on the board now will be lost."
     say "To save it first, stop here and run: bash cwatch.sh extract"
   fi
   printf 'This replaces the software on the board. Type FLASH to go on: '

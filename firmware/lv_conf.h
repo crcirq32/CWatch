@@ -1,4 +1,4 @@
-// LVGL settings for Pocket Panel. Anything not listed keeps LVGL's default.
+// LVGL settings for CWatch. Anything not listed keeps LVGL's default.
 // This file must sit NEXT TO the lvgl folder, in Arduino/libraries.
 #if 1
 #ifndef LV_CONF_H
@@ -17,6 +17,7 @@
 #define LV_THEME_DEFAULT_DARK 1
 
 #define LV_BUILD_EXAMPLES 0
+#define LV_BUILD_DEMOS 0
 
 #endif
 #endif
