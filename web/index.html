@@ -71,7 +71,7 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
       <p class="note" id="sm" role="status"></p>
     </div>
     <div class="box" id="tool">
-      <h3>Install or update</h3>
+      <h3>Install</h3>
       <div class="file"><label class="pick">Choose firmware<input type="file" id="fw" accept=".bin"></label><span class="name" id="fn">No file chosen. It must be a compiled .bin file. The project zip holds source code, not a .bin.</span></div>
       <label class="chk"><input type="checkbox" id="erase"> Erase saved settings and files first</label>
       <label class="chk"><input type="checkbox" id="okay"> It’s fine to replace what’s on the board</label>
@@ -79,7 +79,7 @@ pre{margin:0;max-height:220px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,mon
       <div class="bar" id="bar" role="progressbar" aria-label="Flashing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
       <p class="msg" id="msg" role="status">Choose a firmware file to begin.</p>
       <p class="note" id="get" hidden><a href="firmware.bin" download="cwatch-firmware.bin">Download the CWatch firmware</a> to keep a copy on your computer.</p>
-      <p class="note">This replaces the software on the board. An update keeps your Wi-Fi, keys and settings unless you tick Erase. To go back to a full backup, tick Erase and choose the backup file here.</p>
+      <p class="note">This replaces the software on the board. You need the cable only for the first install: after that the watch updates itself over Wi-Fi, from Settings, then Update. Flashing again keeps your Wi-Fi, keys and settings unless you tick Erase. To go back to a full backup, tick Erase and choose the backup file here.</p>
       <details><summary>Log</summary><pre id="log"></pre></details>
     </div>
     <div class="box" id="setup">
@@ -213,7 +213,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1
       <li>Ask on the watch, or ask Claude Code about the CWatch repository.</li>
       <li>Open the pull request it makes on GitHub, and merge it if you like it.</li>
       <li>Wait for the Actions tab to turn green.</li>
-      <li>Refresh this page and flash again.</li></ol></li>
+      <li>On the watch, open Settings, then Update, and tap Install. No cable needed.</li></ol></li>
   </ol>
 </div></section>
 

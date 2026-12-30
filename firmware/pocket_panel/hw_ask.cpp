@@ -2,7 +2,6 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESP_I2S.h>
-#include <NetworkClientSecure.h>
 #include <Preferences.h>
 #include <atomic>
 #include <math.h>
@@ -12,9 +11,7 @@
 #include "http_reply.h"
 #include "hw.h"
 #include "setup_link.h"
-
-extern const uint8_t caStart[] asm("_binary_x509_crt_bundle_start");
-extern const uint8_t caEnd[] asm("_binary_x509_crt_bundle_end");
+#include "web.h"
 
 static const char *INSTRUCTIONS =
     "You are the assistant on a small wristwatch. The person may be curious or an expert, and asks in-depth questions, "
@@ -300,61 +297,9 @@ static bool record(uint32_t mine, uint8_t **wav, size_t *size) {
 
 // ---------- Talking to the service ----------
 
-struct Part {
-  const uint8_t *data;
-  size_t size;
-};
-
-// Sends a POST and passes the reply to onBody. Returns the HTTP status, 0 if
-// the service could not be reached, or -1 if cancelled.
 static int post(uint32_t mine, const std::string &address, const std::string &headers, const std::vector<Part> &body,
                 std::function<void(int, const char *, size_t)> onBody) {
-  Url url;
-  if (!parseUrl(address, &url)) return 0;
-  NetworkClientSecure tls;
-  NetworkClient plain;
-  NetworkClient *net = &plain;
-  if (url.secure) {
-    tls.setCACertBundle(caStart, caEnd - caStart);
-    tls.setHandshakeTimeout(15);
-    net = &tls;
-  }
-  if (!net->connect(url.host.c_str(), url.port, 12000)) return mine == job ? 0 : -1;
-  size_t total = 0;
-  for (auto &p : body) total += p.size;
-  std::string head = "POST " + url.path + " HTTP/1.1\r\nHost: " + url.host + "\r\n" + headers +
-                     "Content-Length: " + std::to_string(total) + "\r\nConnection: close\r\n";
-  head += "\r\n";
-  if (net->write((const uint8_t *)head.data(), head.size()) != head.size()) return 0;
-  for (auto &p : body)
-    for (size_t at = 0; at < p.size;) {
-      if (mine != job) return -1;
-      size_t n = net->write(p.data + at, min((size_t)4096, p.size - at));
-      if (!n) return 0;
-      at += n;
-    }
-  HttpReply reply;
-  reply.onBody = [&](const char *d, size_t n) { onBody(reply.status, d, n); };
-  static char buf[1024];
-  uint32_t last = millis();
-  while (!reply.finished) {
-    if (mine != job) return -1;
-    int n = net->available();
-    if (n > 0) {
-      n = net->read((uint8_t *)buf, min(n, (int)sizeof(buf)));
-      if (n > 0) {
-        reply.feed(buf, n);
-        last = millis();
-      }
-    } else if (!net->connected()) {
-      break;
-    } else if (millis() - last > 120000) {  // hard questions can take a while
-      return 0;
-    } else {
-      delay(10);
-    }
-  }
-  return reply.headersDone ? reply.status : 0;
+  return webRequest("POST", address, headers, body, onBody, [mine]() { return mine != job; });
 }
 
 static std::string explain(int status, const std::string &body, const char *who) {

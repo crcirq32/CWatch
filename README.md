@@ -2,7 +2,9 @@
 
 A voice assistant watch on the Waveshare ESP32-S3-Touch-AMOLED-1.8, with a web page that installs it. Written for V1 (SH8601/FT3168) and V2 (CO5300/CST820) boards.
 
-**Install or update:** open <https://crcirq32.github.io/CWatch/> in Chrome or Edge.
+**First install:** open <https://crcirq32.github.io/CWatch/> in Chrome or Edge and flash over USB.
+
+**Updates:** the watch checks that site twice a day over Wi-Fi. When a white dot shows on Settings, open Settings > Update and tap Install.
 
 | App | What it does |
 | --- | --- |

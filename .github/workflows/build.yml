@@ -43,13 +43,19 @@ jobs:
           mkdir -p shots && ASAN_OPTIONS=detect_leaks=0 /tmp/sim/sim
 
       - name: Compile
-        run: arduino-cli compile --fqbn "$FQBN" --output-dir build firmware/pocket_panel
+        run: |
+          echo "#define BUILD_NUMBER $GITHUB_RUN_NUMBER" > firmware/pocket_panel/build_number.h
+          arduino-cli compile --fqbn "$FQBN" --output-dir build firmware/pocket_panel
 
       - name: Put the firmware beside the flasher page
         run: |
           mkdir -p site
           cp web/index.html tools/cwatch.sh site/
           python3 web/trim_firmware.py build/pocket_panel.ino.merged.bin site/firmware.bin
+          # What watches download when they update themselves over Wi-Fi
+          APP="site/app-$GITHUB_RUN_NUMBER.bin"
+          cp build/pocket_panel.ino.bin "$APP"
+          printf '{"build":%d,"size":%d,"sha256":"%s"}\n' "$GITHUB_RUN_NUMBER" "$(stat -c %s "$APP")" "$(sha256sum "$APP" | cut -d' ' -f1)" | tee site/version.json
 
       # Downloadable from the run's page even if Pages is not set up yet.
       - uses: actions/upload-artifact@v4

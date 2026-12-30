@@ -4,6 +4,7 @@
 //   hw_ask.cpp        microphone, AI service, alarm sound
 //   hw_wifi.cpp       Wi-Fi, time, Wi-Fi check
 //   hw_bluetooth.cpp  media remote
+//   hw_update.cpp     updates over Wi-Fi
 //   board.cpp         touch, battery, clock chip, sound chip
 //
 // Questions go to the Claude API. This file starts everything, drives the display, and takes settings over USB.
@@ -14,6 +15,7 @@
 #include <Preferences.h>
 #include <lvgl.h>
 #include "board.h"
+#include "build_number.h"
 #include "hw.h"
 #include "setup_link.h"
 #include "ui.h"
@@ -142,6 +144,7 @@ static void usbReply(const char *problem) {
   JsonDocument d;
   static const char *const states[] = {"none", "joining", "joined", "failed"};
   d["version"] = VERSION;
+  d["build"] = BUILD_NUMBER;
   d["board"] = hwBoardName();
   d["wifi"] = states[hwWifiState()];
   d["ssid"] = hwWifiName();
@@ -204,7 +207,7 @@ void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(20);  // never wait for a computer that isn't listening
   boardBegin();
-  Serial.printf("\nCWatch %s, board %s\n", VERSION, hwBoardName());
+  Serial.printf("\nCWatch %s build %d, board %s\n", VERSION, BUILD_NUMBER, hwBoardName());
   loadSettings();
 
   Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -258,6 +261,7 @@ void loop() {
 
   readUsb();
   wifiLoop();
+  updateLoop();
   if (uiKeepAwake()) {
     if (asleep) sleepNow(false);
     lv_display_trigger_activity(NULL);

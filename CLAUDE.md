@@ -6,7 +6,7 @@ Firmware for a Waveshare ESP32-S3-Touch-AMOLED-1.8 used as a watch, plus the web
 
 - `firmware/pocket_panel/ui.cpp`: every screen (LVGL 9.4, 368 x 448, rounded corners: keep 24 px clear at the sides)
 - `firmware/pocket_panel/hw.h`: everything the screens may ask of the hardware. Screens include only this and LVGL.
-- `hw_ask.cpp` microphone and Claude, `hw_wifi.cpp` Wi-Fi, time and Wi-Fi check, `hw_bluetooth.cpp` media remote, `board.cpp` chips
+- `hw_ask.cpp` microphone and Claude, `hw_wifi.cpp` Wi-Fi, time and Wi-Fi check, `hw_bluetooth.cpp` media remote, `hw_update.cpp` updates over Wi-Fi, `web.cpp` HTTPS, `board.cpp` chips
 - `tests/sim/sim.cpp`: runs the real screens on a computer with pretend hardware, checks behaviour and saves pictures
 - `web/index.html`: flasher, backup and setup page, one file with no build step
 
@@ -29,4 +29,4 @@ Screens (LVGL 9.4.0 source from github.com/lvgl/lvgl):
 
 Look at the pictures in `shots/`. The ESP32 compiler may not be available where you work: push a `claude/` branch and GitHub Actions compiles it. Wait for that to pass before you say the change works, and say that it has not been tried on the watch.
 
-Work on a `claude/` branch and open a pull request. Merging to `main` publishes new firmware to the flasher page.
+Work on a `claude/` branch and open a pull request. Merging to `main` publishes the build to the flasher page, and every watch offers to install it over Wi-Fi. A broken update path would strand watches on the cable, so take extra care with `hw_update.cpp`, `web.cpp`, `hw_wifi.cpp` and the partition scheme.

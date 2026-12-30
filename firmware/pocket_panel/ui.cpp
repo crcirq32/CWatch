@@ -787,10 +787,11 @@ static void openCheck(lv_event_t *e) {
 
 // ---------- Settings ----------
 
-static lv_obj_t *setBright, *setSat, *setWifi, *setBt, *setInfo, *satSlider;
+static lv_obj_t *setBright, *setSat, *setWifi, *setBt, *setUpdate, *setInfo, *satSlider;
 
 static void openSettings(lv_event_t *e);
 static void openBluetooth(lv_event_t *e);
+static void openUpdate(lv_event_t *e);
 
 static lv_obj_t *card(lv_obj_t *p, int h) {
   lv_obj_t *c = box(p, 0, 0, SCREEN_W - 48, h);
@@ -857,6 +858,9 @@ static void tickSettings() {
   WifiState w = hwWifiState();
   setText(setWifi, w == WIFI_JOINED ? hwWifiName() : w == WIFI_JOINING ? "Joining" : "Not joined");
   setText(setBt, !settings.bluetooth ? "Off" : hwBluetoothLinked() ? "Connected" : "On");
+  UpdateState u = hwUpdateState();
+  setText(setUpdate, u == UPDATE_READY ? "Ready" : u == UPDATE_CURRENT ? "Up to date" : u == UPDATE_CHECKING ? "Checking" : u == UPDATE_INSTALLING ? "Installing" : "");
+  lv_obj_set_style_text_color(setUpdate, lv_color_hex(u == UPDATE_READY ? C_SET : C_DIM), 0);
   int b = hwBattery();
   if (b < 0) snprintf(text, sizeof(text), "No battery\nBoard %s", hwBoardName());
   else snprintf(text, sizeof(text), "Battery %d%%%s\nBoard %s", b, hwCharging() ? ", charging" : "", hwBoardName());
@@ -900,8 +904,57 @@ static void openSettings(lv_event_t *e) {
   switchRow(c, "Black and white", settings.mono, onMono);
   setWifi = linkRow(c, "Wi-Fi", openWifi);
   setBt = linkRow(c, "Bluetooth", openBluetooth);
+  setUpdate = linkRow(c, "Update", openUpdate);
   setInfo = label(c, "", F20, C_DIM);
   tickSettings();
+}
+
+// ---------- Update ----------
+
+static lv_obj_t *updateText, *updateBar, *updateBtn;
+
+static void tickUpdate() {
+  char text[160];
+  UpdateState u = hwUpdateState();
+  bool joined = hwWifiState() == WIFI_JOINED;
+  switch (u) {
+    case UPDATE_READY: snprintf(text, sizeof(text), "Build %d is ready. You have build %d.\n\nYour settings are kept. It takes a minute or two.", hwUpdateBuild(), hwThisBuild()); break;
+    case UPDATE_CURRENT: snprintf(text, sizeof(text), "You're up to date.\nBuild %d", hwThisBuild()); break;
+    case UPDATE_CHECKING: snprintf(text, sizeof(text), "Checking for updates"); break;
+    case UPDATE_INSTALLING: snprintf(text, sizeof(text), "Installing, %d%%\n\nLeave the watch on.", hwUpdateProgress()); break;
+    case UPDATE_RESTARTING: snprintf(text, sizeof(text), "Done. Restarting."); break;
+    case UPDATE_FAILED: snprintf(text, sizeof(text), "%s", hwUpdateProblem()); break;
+    default: snprintf(text, sizeof(text), joined ? "Build %d" : "Join a Wi-Fi network to check for updates.\nBuild %d", hwThisBuild()); break;
+  }
+  setText(updateText, text);
+  bool working = u == UPDATE_CHECKING || u == UPDATE_INSTALLING || u == UPDATE_RESTARTING;
+  show(updateBar, u == UPDATE_INSTALLING);
+  lv_bar_set_value(updateBar, hwUpdateProgress(), LV_ANIM_OFF);
+  show(updateBtn, !working && joined);
+  setText(lv_obj_get_child(updateBtn, 0), u == UPDATE_READY ? "Install" : "Check for updates");
+}
+
+static void onUpdate(lv_event_t *e) {
+  (void)e;
+  if (hwUpdateState() == UPDATE_READY) hwUpdateInstall();
+  else hwUpdateCheck();
+  tickUpdate();
+}
+
+static void openUpdate(lv_event_t *e) {
+  (void)e;
+  lv_obj_t *s = appScreen("Update", tickUpdate, openSettings);
+  updateText = label(s, "", F20, C_TEXT);
+  lv_obj_set_width(updateText, SCREEN_W - 64);
+  lv_obj_set_pos(updateText, 32, 96);
+  updateBar = lv_bar_create(s);
+  lv_obj_set_size(updateBar, SCREEN_W - 64, 16);
+  lv_obj_align(updateBar, LV_ALIGN_TOP_MID, 0, 220);
+  lv_obj_set_style_bg_color(updateBar, lv_color_hex(C_CARD2), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(updateBar, lv_color_hex(C_SET), LV_PART_INDICATOR);
+  updateBtn = textButton(s, 260, 68, C_SET, 0x000000, "", onUpdate);
+  lv_obj_align(updateBtn, LV_ALIGN_BOTTOM_MID, 0, -40);
+  tickUpdate();
 }
 
 // ---------- Wi-Fi settings ----------
@@ -1044,7 +1097,7 @@ static void openRemote(lv_event_t *e) {
 
 // ---------- Home ----------
 
-static lv_obj_t *homeTime, *homeStatus, *homeWifi, *homeTiles, *homeDots[2];
+static lv_obj_t *homeTime, *homeStatus, *homeWifi, *homeTiles, *homeDots[2], *homeNew;
 
 static void tickHome() {
   struct tm t;
@@ -1055,6 +1108,7 @@ static void tickHome() {
   if (b >= 0) snprintf(text, sizeof(text), "%d%%", b);
   else text[0] = 0;
   setText(homeStatus, text);
+  show(homeNew, hwUpdateState() == UPDATE_READY);
   lv_obj_set_style_text_color(homeWifi, lv_color_hex(hwWifiState() == WIFI_JOINED ? C_TEXT : 0x555D64), 0);
 }
 
@@ -1102,6 +1156,11 @@ static void openHome(lv_event_t *e) {
   tile(home, 1, "Clock", ICON_CLOCK, C_CLOCK, 0x000000, openClockAt, (void *)0);
   tile(home, 2, "Wi-Fi check", ICON_SHIELD, C_WIFI, 0x000000, openCheck, NULL);
   tile(home, 3, "Settings", ICON_GEAR, C_SET, 0x000000, openSettings, NULL);
+
+  homeNew = box(home, 22 + 168 + 156 - 34, 66 + 172 + 16, 16, 16);  // on the Settings tile: an update is ready
+  lv_obj_set_style_radius(homeNew, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(homeNew, lv_color_hex(C_TEXT), 0);
+  lv_obj_set_style_bg_opa(homeNew, LV_OPA_COVER, 0);
 
   homeTime = label(s, "", F28, C_TEXT);
   lv_obj_align(homeTime, LV_ALIGN_TOP_LEFT, 34, 20);
@@ -1154,5 +1213,5 @@ void uiAskButton() {
 bool uiKeepAwake() {
   AskState s = hwAskState();
   bool counting = clockArc || watchOn;
-  return ringing || s == ASK_LISTENING || askBusy() || hwCheckRunning() || (counting && (screenTick == tickTimerTab || screenTick == tickStopwatch));
+  return ringing || s == ASK_LISTENING || askBusy() || hwCheckRunning() || hwUpdateState() == UPDATE_INSTALLING || (counting && (screenTick == tickTimerTab || screenTick == tickStopwatch));
 }

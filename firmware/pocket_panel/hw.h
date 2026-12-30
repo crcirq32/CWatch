@@ -72,6 +72,16 @@ int hwAskLevel();                 // microphone level, 0 to 100
 // Copies the text when it has changed since *version; returns false if it hasn't.
 bool hwAskRead(uint32_t *version, char *question, int questionSize, char *answer, int answerSize);
 
+// ---- Updates over Wi-Fi
+enum UpdateState { UPDATE_NONE, UPDATE_CHECKING, UPDATE_CURRENT, UPDATE_READY, UPDATE_INSTALLING, UPDATE_RESTARTING, UPDATE_FAILED };
+UpdateState hwUpdateState();
+int hwUpdateProgress();  // percent
+int hwUpdateBuild();     // the newest build on the site
+int hwThisBuild();
+const char *hwUpdateProblem();
+void hwUpdateCheck();
+void hwUpdateInstall();
+
 // ---- Bluetooth media remote
 enum RemoteKey { KEY_NEXT = 1, KEY_PREVIOUS = 2, KEY_PLAY = 4, KEY_LOUDER = 8, KEY_QUIETER = 16 };
 void hwBluetooth(bool on);

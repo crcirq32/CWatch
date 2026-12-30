@@ -67,6 +67,14 @@ bool hwAskRead(uint32_t *v, char *q, int qn, char *a, int an) {
   snprintf(a, an, "%s", A.c_str());
   return true;
 }
+static UpdateState upd = UPDATE_CURRENT;
+UpdateState hwUpdateState() { return upd; }
+int hwUpdateProgress() { return 42; }
+int hwUpdateBuild() { return 12; }
+int hwThisBuild() { return 11; }
+const char *hwUpdateProblem() { return "The download stopped early. Your watch is unchanged. Try again."; }
+void hwUpdateCheck() { upd = UPDATE_CHECKING; }
+void hwUpdateInstall() { upd = UPDATE_INSTALLING; }
 void hwBluetooth(bool on) { linked = on; }
 bool hwBluetoothLinked() { return linked; }
 void hwRemoteKey(RemoteKey) {}
@@ -234,6 +242,15 @@ int main() {
   back(); back();
   wifi = WIFI_JOINED;
   for (int i = 0; i < 3; i++) back();
+  upd = UPDATE_READY; shot("29b-home-update");
+  tap(268, 320);
+  finger = {20, 400}; down = true;
+  for (int y = 400; y > 20; y -= 20) { finger.y = y; run(15); }
+  down = false; run(800); shot("29c-settings-end");
+  tap(150, 318); shot("29d-update-ready");
+  tap(184, 374); expect(upd == UPDATE_INSTALLING, "Install starts the update"); shot("29e-update-installing");
+  upd = UPDATE_FAILED; shot("29f-update-failed"); upd = UPDATE_CURRENT;
+  for (int i = 0; i < 3; i++) back();
   uiAskButton(); run(100);
   expect(ask == ASK_LISTENING, "BOOT button listens");
   uiAskButton();
@@ -248,6 +265,7 @@ int main() {
     if (rand() % 9 == 0) { ask = (AskState)(rand() % 8); askVer++; }
     if (rand() % 20 == 0) back();
     if (rand() % 25 == 0) uiAskButton();
+    if (rand() % 25 == 0) upd = (UpdateState)(rand() % 7);
     if (rand() % 30 == 0) wifi = (WifiState)(rand() % 4);
   }
   expect(true, "4,000 random touches without a crash");

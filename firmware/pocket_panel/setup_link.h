@@ -10,6 +10,8 @@ bool aiHasSpeech();
 bool aiHasBuilder();
 const char *aiModel();
 
+void updateLoop();
+
 void wifiBegin();
 void wifiLoop();
 void timeSet(time_t utc);
