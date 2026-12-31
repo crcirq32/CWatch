@@ -127,6 +127,9 @@ const char *hwUpdateProblem();
 void hwUpdateCheck();
 void hwUpdateInstall();
 
+// ---- Phone mirror (Settings > Developer)
+const char *hwMirrorUrl();  // http://<ip>/ , or "" until Wi-Fi is joined
+
 // ---- Bluetooth media remote
 enum RemoteKey { KEY_NEXT = 1, KEY_PREVIOUS = 2, KEY_PLAY = 4, KEY_LOUDER = 8, KEY_QUIETER = 16 };
 void hwBluetooth(bool on);

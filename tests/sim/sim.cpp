@@ -96,6 +96,7 @@ int hwSteps() { return 5234; }
 int hwStepGoal() { return 8000; }
 void stepsBegin() {}
 void stepsLoop() {}
+const char *hwMirrorUrl() { return "http://192.168.1.42/"; }
 static CardState cardIs = CARD_UNREADABLE;
 static int formats = 0;
 static bool capturing = false;
@@ -307,6 +308,7 @@ int main() {
   upd = UPDATE_FAILED; shot("29f-update-failed"); upd = UPDATE_CURRENT;
   back();
   press("Developer"); run(9000); shot("31-developer");
+  press("Phone mirror"); shot("31b-mirror"); back();
   press("Port scanner"); shot("32-scanner");
   press("Scan"); expect(scanned == "192.168.1.1", "scans the router by default");
   scanFound = 2; shot("33-scanning");

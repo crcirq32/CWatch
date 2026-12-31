@@ -45,6 +45,7 @@ static void flushDisplay(lv_display_t *disp, const lv_area_t *area, uint8_t *pix
   if (recolor)
     for (int32_t i = 0; i < w * h; i++) p[i] = colorMap[p[i]];
   gfx->draw16bitRGBBitmap(area->x1, area->y1, p, w, h);
+  mirrorCapture(area->x1, area->y1, w, h, p);  // keep the phone mirror in step
   lv_display_flush_ready(disp);
 }
 
@@ -90,6 +91,20 @@ static void readTouch(lv_indev_t *indev, lv_indev_data_t *data) {
   static bool down = false;
   static int16_t lastX = 0, lastY = 0;
   (void)indev;
+  // A phone mirror, when one is driving, stands in for the touch panel.
+  int16_t rx, ry;
+  bool rdown;
+  if (mirrorTouchState(&rx, &ry, &rdown)) {
+    if (rdown && asleep) {
+      sleepNow(false);
+      swallowTouch = true;
+    }
+    if (!rdown) swallowTouch = false;
+    data->point.x = rx;
+    data->point.y = ry;
+    data->state = rdown && !swallowTouch ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    return;
+  }
   // The V2 touch chip sleeps between touches and ignores I2C until its
   // interrupt fires, so only talk to it when there is something to read.
   if (touchIrq || down || boardRev == BOARD_V1) {
@@ -244,6 +259,7 @@ void setup() {
   askBegin();
   wifiBegin();
   stepsBegin();
+  mirrorBegin();
   hwApplyDisplay();
   uiBegin();
   if (settings.bluetooth) hwBluetooth(true);
@@ -266,7 +282,7 @@ void loop() {
   wifiLoop();
   updateLoop();
   stepsLoop();
-  if (uiKeepAwake()) {
+  if (uiKeepAwake() || mirrorAwake()) {
     if (asleep) sleepNow(false);
     lv_display_trigger_activity(NULL);
   } else if (!asleep && lv_display_get_inactive_time(NULL) > SLEEP_AFTER) {
