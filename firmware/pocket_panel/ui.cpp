@@ -167,7 +167,7 @@ static void onTypeEvent(lv_event_t *e) {
   }
 }
 
-static void openKeyboard(const char *title, bool password, int limit, lv_event_cb_t back, void (*done)(const char *)) {
+static lv_obj_t *openKeyboard(const char *title, bool password, int limit, lv_event_cb_t back, void (*done)(const char *)) {
   typeDone = done;
   typeBack = back;
   lv_obj_t *s = appScreen(title, nullptr, back);
@@ -192,6 +192,7 @@ static void openKeyboard(const char *title, bool password, int limit, lv_event_c
   lv_obj_add_event_cb(k, onTypeEvent, LV_EVENT_READY, NULL);
   if (password) lv_obj_add_event_cb(typeArea, onTypeEvent, LV_EVENT_READY, NULL);  // the Enter key
   lv_obj_add_event_cb(k, onTypeEvent, LV_EVENT_CANCEL, NULL);
+  return k;
 }
 
 // ---------- Ask ----------
@@ -792,6 +793,7 @@ static lv_obj_t *setBright, *setSat, *setWifi, *setBt, *setUpdate, *setInfo, *sa
 static void openSettings(lv_event_t *e);
 static void openBluetooth(lv_event_t *e);
 static void openUpdate(lv_event_t *e);
+static void openDeveloper(lv_event_t *e);
 
 static lv_obj_t *card(lv_obj_t *p, int h) {
   lv_obj_t *c = box(p, 0, 0, SCREEN_W - 48, h);
@@ -905,6 +907,7 @@ static void openSettings(lv_event_t *e) {
   setWifi = linkRow(c, "Wi-Fi", openWifi);
   setBt = linkRow(c, "Bluetooth", openBluetooth);
   setUpdate = linkRow(c, "Update", openUpdate);
+  linkRow(c, "Developer", openDeveloper);
   setInfo = label(c, "", F20, C_DIM);
   tickSettings();
 }
@@ -955,6 +958,171 @@ static void openUpdate(lv_event_t *e) {
   updateBtn = textButton(s, 260, 68, C_SET, 0x000000, "", onUpdate);
   lv_obj_align(updateBtn, LV_ALIGN_BOTTOM_MID, 0, -40);
   tickUpdate();
+}
+
+// ---------- Developer: signal meter and port scanner ----------
+
+#define SIGNAL_POINTS 60  // one a second
+static lv_obj_t *devSignal, *devRange, *devChart;
+static lv_chart_series_t *devLine;
+static uint32_t devAt;
+static int devLow, devHigh;
+
+static void openScanner(lv_event_t *e);
+
+static void tickDeveloper() {
+  if (now() - devAt < 1000) return;
+  devAt = now();
+  char text[64];
+  if (hwWifiState() != WIFI_JOINED) {
+    setText(devSignal, "No Wi-Fi");
+    setText(devRange, "Join a network in Settings");
+    lv_chart_set_next_value(devChart, devLine, LV_CHART_POINT_NONE);
+    return;
+  }
+  int rssi = hwRssi(), bars = signalBars(rssi);
+  if (rssi < devLow) devLow = rssi;
+  if (rssi > devHigh) devHigh = rssi;
+  snprintf(text, sizeof(text), "%d dBm", rssi);
+  setText(devSignal, text);
+  snprintf(text, sizeof(text), "Weakest %d, strongest %d", devLow, devHigh);
+  setText(devRange, text);
+  uint32_t color = bars > 2 ? C_WIFI : bars == 2 ? C_CLOCK : C_BAD;
+  lv_obj_set_style_text_color(devSignal, lv_color_hex(color), 0);
+  lv_chart_set_series_color(devChart, devLine, lv_color_hex(color));
+  lv_chart_set_next_value(devChart, devLine, rssi);
+}
+
+static void openDeveloper(lv_event_t *e) {
+  (void)e;
+  lv_obj_t *s = appScreen("Developer", tickDeveloper, openSettings);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+  lv_obj_t *k = card(c, 246);
+  lv_obj_set_pos(label(k, "Wi-Fi signal", F20, C_DIM), 0, 14);
+  devSignal = label(k, "", F48, C_TEXT);
+  lv_obj_set_pos(devSignal, 0, 40);
+  devChart = lv_chart_create(k);
+  lv_obj_set_size(devChart, SCREEN_W - 48 - 36, 96);
+  lv_obj_set_pos(devChart, 0, 102);
+  lv_obj_set_style_bg_opa(devChart, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(devChart, 0, 0);
+  lv_obj_set_style_pad_all(devChart, 0, 0);
+  lv_obj_set_style_line_color(devChart, lv_color_hex(C_CARD2), LV_PART_MAIN);
+  lv_obj_set_style_line_width(devChart, 3, LV_PART_ITEMS);
+  lv_obj_set_style_size(devChart, 0, 0, LV_PART_INDICATOR);
+  lv_obj_remove_flag(devChart, LV_OBJ_FLAG_CLICKABLE);
+  lv_chart_set_type(devChart, LV_CHART_TYPE_LINE);
+  lv_chart_set_div_line_count(devChart, 3, 0);
+  lv_chart_set_range(devChart, LV_CHART_AXIS_PRIMARY_Y, -95, -30);
+  lv_chart_set_point_count(devChart, SIGNAL_POINTS);
+  devLine = lv_chart_add_series(devChart, lv_color_hex(C_WIFI), LV_CHART_AXIS_PRIMARY_Y);
+  devRange = label(k, "", F20, C_DIM);
+  lv_obj_set_pos(devRange, 0, 208);
+  linkRow(c, "Port scanner", openScanner);
+  devLow = 0;
+  devHigh = -127;
+  devAt = now() - 1000;
+  tickDeveloper();
+}
+
+static char scanTarget[16], scanDone[16];  // what is typed, and what was last scanned
+static const char *scanProblem;
+static lv_obj_t *scanAddress, *scanBtn, *scanStatus, *scanBar, *scanList, *scanAsk;
+static int scanShown;
+
+static void tickScanner() {
+  char text[128];
+  bool running = hwScanRunning();
+  int n = scanDone[0] ? hwScanCount() : 0;
+  if (scanProblem) snprintf(text, sizeof(text), "%s", scanProblem);
+  else if (running) snprintf(text, sizeof(text), "Scanning %s, %d%%", scanDone, hwScanProgress());
+  else if (!scanDone[0]) snprintf(text, sizeof(text), "Tries %d common ports on one device. Scan only devices you own or may test.", hwScanTotal());
+  else if (n) snprintf(text, sizeof(text), "%d open on %s", n, scanDone);
+  else if (hwScanAnswered()) snprintf(text, sizeof(text), "%s answered. No common ports are open.", scanDone);
+  else snprintf(text, sizeof(text), "No answer from %s. It may be off, or hiding.", scanDone);
+  setText(scanStatus, text);
+  show(scanBar, running);
+  lv_bar_set_value(scanBar, hwScanProgress(), LV_ANIM_OFF);
+  show(scanBtn, !running);
+  show(scanAsk, !running && !scanProblem && n);
+  for (; scanShown < n; scanShown++) {
+    OpenPort p;
+    if (!hwScanItem(scanShown, &p)) break;
+    lv_obj_t *row = box(scanList, 0, 0, SCREEN_W - 48, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(row, lv_color_hex(C_CARD), 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(row, 18, 0);
+    lv_obj_set_style_pad_all(row, 14, 0);
+    lv_obj_t *dot = box(row, 0, 5, 14, 14);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(dot, lv_color_hex(p.note[0] ? C_CLOCK : C_WIFI), 0);
+    snprintf(text, sizeof(text), "%d  %s%s%s", p.port, p.name, p.note[0] ? "\n" : "", p.note);
+    lv_obj_t *l = label(row, text, F20, C_TEXT);
+    lv_obj_set_pos(l, 28, 0);
+    lv_obj_set_width(l, SCREEN_W - 48 - 56);
+  }
+}
+
+static void onScan(lv_event_t *e) {
+  (void)e;
+  scanProblem = hwScanStart(scanTarget);
+  if (!scanProblem) snprintf(scanDone, sizeof(scanDone), "%s", scanTarget);
+  else scanDone[0] = 0;
+  scanShown = 0;
+  lv_obj_clean(scanList);
+  tickScanner();
+}
+
+static void onAddress(const char *text) {
+  if (!hwScanRunning()) {
+    snprintf(scanTarget, sizeof(scanTarget), "%s", text);
+    scanProblem = nullptr;
+    scanDone[0] = 0;
+  }
+  openScanner(nullptr);
+}
+
+static void onEditAddress(lv_event_t *e) {
+  (void)e;
+  if (hwScanRunning()) return;
+  lv_obj_t *keys = openKeyboard("Address", true, 15, openScanner, onAddress);
+  lv_keyboard_set_mode(keys, LV_KEYBOARD_MODE_NUMBER);
+  lv_textarea_set_text(typeArea, scanTarget);
+}
+
+static void onScanAsk(lv_event_t *e) {
+  (void)e;
+  char q[390];
+  int used = snprintf(q, sizeof(q), "I scanned a device on my home network. Open ports:");
+  OpenPort p;
+  for (int i = 0; hwScanItem(i, &p) && used < 270; i++) used += snprintf(q + used, sizeof(q) - used, "%s %d %s", i ? "," : "", p.port, p.name);
+  snprintf(q + used, sizeof(q) - used, ". What is it likely to be, and what should I secure first?");
+  if (!askProblem()) hwAskText(q);
+  openAsk(nullptr);
+}
+
+static void openScanner(lv_event_t *e) {
+  (void)e;
+  if (!scanTarget[0]) snprintf(scanTarget, sizeof(scanTarget), "%s", hwRouterAddress());
+  lv_obj_t *s = appScreen("Port scanner", tickScanner, openDeveloper);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+  scanAddress = linkRow(c, "Device", onEditAddress);
+  lv_label_set_text(scanAddress, scanTarget[0] ? scanTarget : "Tap to enter");
+  lv_obj_set_style_text_color(scanAddress, lv_color_hex(C_SET), 0);
+  scanBtn = textButton(c, SCREEN_W - 48, 60, C_SET, 0x000000, "Scan", onScan);
+  scanStatus = label(c, "", F20, C_DIM);
+  lv_obj_set_width(scanStatus, SCREEN_W - 48);
+  scanBar = lv_bar_create(c);
+  lv_obj_set_size(scanBar, SCREEN_W - 48, 12);
+  lv_obj_set_style_bg_color(scanBar, lv_color_hex(C_CARD2), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(scanBar, lv_color_hex(C_SET), LV_PART_INDICATOR);
+  scanList = box(c, 0, 0, SCREEN_W - 48, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(scanList, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_row(scanList, 10, 0);
+  scanAsk = textButton(c, SCREEN_W - 48, 60, C_ASK, 0x000000, "Ask Claude about this", onScanAsk);
+  scanShown = 0;
+  tickScanner();
 }
 
 // ---------- Wi-Fi settings ----------
@@ -1132,10 +1300,7 @@ static void tile(lv_obj_t *page, int i, const char *name, const char *icon, uint
 }
 
 static void morePage(lv_obj_t *p) {
-  tile(p, 0, "Timer", ICON_TIMER, C_CARD, C_TEXT, openClockAt, (void *)2);
-  tile(p, 1, "Stopwatch", ICON_STOPWATCH, C_CARD, C_TEXT, openClockAt, (void *)3);
-  tile(p, 2, "Alarm", ICON_BELL, C_CARD, C_TEXT, openClockAt, (void *)1);
-  tile(p, 3, "Remote", ICON_REMOTE, C_CARD, C_TEXT, openRemote, NULL);
+  tile(p, 0, "Remote", ICON_REMOTE, C_CARD, C_TEXT, openRemote, NULL);
 }
 
 static void openHome(lv_event_t *e) {
@@ -1213,5 +1378,5 @@ void uiAskButton() {
 bool uiKeepAwake() {
   AskState s = hwAskState();
   bool counting = clockArc || watchOn;
-  return ringing || s == ASK_LISTENING || askBusy() || hwCheckRunning() || hwUpdateState() == UPDATE_INSTALLING || (counting && (screenTick == tickTimerTab || screenTick == tickStopwatch));
+  return ringing || s == ASK_LISTENING || askBusy() || hwCheckRunning() || hwScanRunning() || hwUpdateState() == UPDATE_INSTALLING || (counting && (screenTick == tickTimerTab || screenTick == tickStopwatch));
 }

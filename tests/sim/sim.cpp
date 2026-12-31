@@ -75,6 +75,22 @@ int hwThisBuild() { return 11; }
 const char *hwUpdateProblem() { return "The download stopped early. Your watch is unchanged. Try again."; }
 void hwUpdateCheck() { upd = UPDATE_CHECKING; }
 void hwUpdateInstall() { upd = UPDATE_INSTALLING; }
+static int scanFound = 0;
+static bool scanning = false;
+static std::string scanned;
+static const OpenPort open_[] = {{22, "SSH", ""}, {23, "Telnet", "Unencrypted remote control. Turn it off."}, {53, "DNS", ""}, {80, "Web", ""}, {445, "File sharing", "Check that it needs a password"}};
+const char *hwRouterAddress() { return "192.168.1.1"; }
+const char *hwScanStart(const char *a) {
+  if (strncmp(a, "192.168.1.", 10)) return "Only devices on your own Wi-Fi network can be scanned.";
+  scanned = a; scanning = true; scanFound = 0;
+  return nullptr;
+}
+bool hwScanRunning() { return scanning; }
+int hwScanProgress() { return scanning ? 60 : 100; }
+int hwScanTotal() { return 46; }
+bool hwScanAnswered() { return true; }
+int hwScanCount() { return scanFound; }
+bool hwScanItem(int i, OpenPort *o) { if (i >= scanFound) return false; *o = open_[i]; return true; }
 void hwBluetooth(bool on) { linked = on; }
 bool hwBluetoothLinked() { return linked; }
 void hwRemoteKey(RemoteKey) {}
@@ -116,6 +132,35 @@ static void shot(const char *name) {
 static void expect(bool ok, const char *what) {
   printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
   failures += !ok;
+}
+// Presses whatever shows this text, scrolling to it first.
+static lv_obj_t *findText(lv_obj_t *o, const char *text) {
+  if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return NULL;
+  if (lv_obj_check_type(o, &lv_label_class) && !strcmp(lv_label_get_text(o), text)) return o;
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
+    if (lv_obj_t *f = findText(lv_obj_get_child(o, i), text)) return f;
+  return NULL;
+}
+static bool press(const char *text) {
+  lv_obj_t *o = findText(lv_screen_active(), text);
+  if (!o) { printf("FAIL  nothing says \"%s\"\n", text); failures++; return false; }
+  lv_obj_scroll_to_view_recursive(o, LV_ANIM_OFF);
+  run(50);
+  lv_area_t a;
+  lv_obj_get_coords(o, &a);
+  tap((a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2);
+  return true;
+}
+static void type(const char *text) {
+  for (uint32_t i = 0; i < lv_obj_get_child_count(lv_screen_active()); i++) {
+    lv_obj_t *k = lv_obj_get_child(lv_screen_active(), i);
+    if (!lv_obj_check_type(k, &lv_keyboard_class)) continue;
+    lv_textarea_set_text(lv_keyboard_get_textarea(k), text);
+    lv_obj_send_event(k, LV_EVENT_READY, NULL);
+    run(100);
+    return;
+  }
+  expect(false, "a keyboard is open");
 }
 static void back() { tap(42, 38); }
 
@@ -214,7 +259,7 @@ int main() {
   tap(100, 312); run(5000); shot("19-timer-paused");
   back(); run(1000);
   expect(!chime, "paused timer does not ring");
-  swipe(300, 60, 200); tap(100, 140); tap(100, 312); run(240000);
+  tap(268, 140); tap(223, 397); tap(100, 312); run(240000);
   expect(chime, "timer rings after it resumes");
   shot("20-timer-done");
   tap(184, 346); expect(!chime, "timer stops");
@@ -235,7 +280,7 @@ int main() {
   finger = {20, 400}; down = true;
   for (int y = 400; y > 60; y -= 20) { finger.y = y; run(15); }
   down = false; run(800); shot("26-settings-scrolled");
-  tap(150, 262); shot("27-wifi");
+  press("Wi-Fi"); shot("27-wifi");
   tap(120, 250); shot("28-password");
   back(); shot("29-wifi-after-back"); back();
   wifi = WIFI_FAILED; run(200); tap(268, 320);
@@ -244,13 +289,23 @@ int main() {
   for (int i = 0; i < 3; i++) back();
   upd = UPDATE_READY; shot("29b-home-update");
   tap(268, 320);
-  finger = {20, 400}; down = true;
-  for (int y = 400; y > 20; y -= 20) { finger.y = y; run(15); }
-  down = false; run(800); shot("29c-settings-end");
-  tap(150, 318); shot("29d-update-ready");
+  press("Update"); shot("29d-update-ready");
   tap(184, 374); expect(upd == UPDATE_INSTALLING, "Install starts the update"); shot("29e-update-installing");
   upd = UPDATE_FAILED; shot("29f-update-failed"); upd = UPDATE_CURRENT;
-  for (int i = 0; i < 3; i++) back();
+  back();
+  press("Developer"); run(9000); shot("31-developer");
+  press("Port scanner"); shot("32-scanner");
+  press("Scan"); expect(scanned == "192.168.1.1", "scans the router by default");
+  scanFound = 2; shot("33-scanning");
+  scanFound = 5; scanning = false; shot("34-scan-done");
+  press("Ask Claude about this");
+  expect(ask == ASK_THINKING && Q.find("23 Telnet") != std::string::npos && Q.find("secure first?") != std::string::npos, "Claude gets the results");
+  shot("35-scan-ask");
+  ask = ASK_IDLE; run(100); back();
+  tap(268, 320); press("Developer"); press("Port scanner"); press("192.168.1.1"); shot("36-address");
+  type("8.8.8.8"); press("Scan"); shot("37-scan-refused");
+  expect(scanned == "192.168.1.1", "an outside address is refused");
+  for (int i = 0; i < 4; i++) back();
   uiAskButton(); run(100);
   expect(ask == ASK_LISTENING, "BOOT button listens");
   uiAskButton();

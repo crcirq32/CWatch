@@ -57,6 +57,23 @@ void hwCheckStart();
 bool hwCheckRunning();
 bool hwCheckRow(int i, CheckRow *out);  // a safe copy
 
+// ---- Port scanner (Settings > Developer)
+struct OpenPort {
+  int port;
+  char name[16];
+  char note[56];  // empty when there is nothing to worry about
+};
+const char *hwRouterAddress();
+// Starts a scan. Returns a problem to show, or null. Only devices on the joined
+// network are allowed.
+const char *hwScanStart(const char *address);
+bool hwScanRunning();
+int hwScanProgress();   // percent
+int hwScanTotal();      // how many ports a scan tries
+bool hwScanAnswered();  // the device replied, even if only to say "closed"
+int hwScanCount();
+bool hwScanItem(int i, OpenPort *out);
+
 // ---- Ask
 enum AskState { ASK_IDLE, ASK_LISTENING, ASK_HEARING, ASK_THINKING, ASK_ANSWERING, ASK_DONE, ASK_ERROR, ASK_CONFIRM };
 // ASK_CONFIRM: the answer text is a feature request waiting for a yes or no.

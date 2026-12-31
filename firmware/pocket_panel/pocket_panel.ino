@@ -3,6 +3,7 @@
 //   ui.cpp            every screen
 //   hw_ask.cpp        microphone, AI service, alarm sound
 //   hw_wifi.cpp       Wi-Fi, time, Wi-Fi check
+//   hw_scan.cpp       port scanner
 //   hw_bluetooth.cpp  media remote
 //   hw_update.cpp     updates over Wi-Fi
 //   board.cpp         touch, battery, clock chip, sound chip
