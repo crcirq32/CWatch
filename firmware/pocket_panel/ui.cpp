@@ -18,6 +18,7 @@ LV_IMAGE_DECLARE(icon_settings);
 LV_IMAGE_DECLARE(icon_steps);
 LV_IMAGE_DECLARE(icon_remote);
 LV_IMAGE_DECLARE(icon_reader);
+LV_IMAGE_DECLARE(icon_music);
 
 #define ICON_MIC "\xEF\x84\xB0"
 #define ICON_CLOCK "\xEF\x80\x97"
@@ -160,6 +161,7 @@ static void openHome(lv_event_t *e);
 static void openReader(lv_event_t *e);
 static void openBook(lv_event_t *e);
 static void openUpload(lv_event_t *e);
+static void openMusic(lv_event_t *e);
 
 static lv_obj_t *appScreen(const char *title, void (*tick)(), lv_event_cb_t back = openHome) {
   lv_obj_t *s = newScreen(tick);
@@ -1574,7 +1576,7 @@ static lv_obj_t *homeTime, *homeStatus, *homeWifi, *homeNew;
 
 static void tickHome() {
   struct tm t;
-  char text[24] = "CWatch";
+  char text[24] = "--:--";  // until the clock is set over Wi-Fi
   if (hwTime(&t)) formatHour(text, sizeof(text), t.tm_hour, t.tm_min);
   setText(homeTime, text);
   int b = hwBattery();
@@ -1791,24 +1793,67 @@ static void openReader(lv_event_t *e) {
   }
 }
 
+// ---------- Music (coming soon) ----------
+
+static void openMusic(lv_event_t *e) {
+  (void)e;
+  lv_obj_t *s = appScreen("Music", nullptr, openHome);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+  lv_obj_t *k = card(c, 170);
+  lv_obj_t *m = label(k,
+      "Music player is on the way. You'll send songs to the watch the same way "
+      "as books -- over the 192.168.8.8 hotspot -- and play them here.",
+      F20, C_TEXT);
+  lv_label_set_long_mode(m, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(m, SCREEN_W - 48 - 36);
+  lv_obj_set_pos(m, 0, 12);
+}
+
+static lv_obj_t *homeDots[2];
+
+static void paintDots(int active) {
+  for (int i = 0; i < 2; i++)
+    lv_obj_set_style_bg_opa(homeDots[i], i == active ? LV_OPA_COVER : LV_OPA_40, 0);
+}
+
+static void onHomeScroll(lv_event_t *e) {
+  lv_obj_t *pager = (lv_obj_t *)lv_event_get_target(e);
+  paintDots(lv_obj_get_scroll_x(pager) > SCREEN_W / 2 ? 1 : 0);
+}
+
+// A full-width page inside the horizontal pager.
+static lv_obj_t *homePage(lv_obj_t *pager) {
+  lv_obj_t *p = box(pager, 0, 0, SCREEN_W, SCREEN_H);
+  lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+  return p;
+}
+
 static void openHome(lv_event_t *e) {
   (void)e;
   nextDim = 0;  // home shows the starfield at full brightness
   lv_obj_t *s = newScreen(tickHome);
-  // The grid scrolls so more apps than fit on one screen can be reached; the
-  // starfield (the screen background) and the status bar stay put.
-  lv_obj_add_flag(s, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(s, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(s, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_set_style_pad_bottom(s, 40, 0);
 
-  tile(s, 0, "Ask AI", &icon_ask, C_ASK, openAsk, (void *)1);
-  tile(s, 1, "Clock", &icon_clock, C_CLOCK, openClockAt, (void *)0);
-  tile(s, 2, "Wi-Fi check", &icon_wifi, C_WIFI, openCheck, NULL);
-  tile(s, 3, "Steps", &icon_steps, 0xB45CF0, openSteps, NULL);
-  lv_obj_t *set = tile(s, 4, "Settings", &icon_settings, C_SET, openSettings, NULL);
-  tile(s, 5, "Remote", &icon_remote, 0xFF7AB0, openRemote, NULL);
-  tile(s, 6, "Reader", &icon_reader, 0x2DD4BF, openReader, NULL);
+  // Two pages side by side; swipe left and right between them. The starfield
+  // and the status bar stay put because they are not inside the pager.
+  lv_obj_t *pager = box(s, 0, 0, SCREEN_W, SCREEN_H);
+  lv_obj_add_flag(pager, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(pager, LV_DIR_HOR);
+  lv_obj_set_scroll_snap_x(pager, LV_SCROLL_SNAP_CENTER);
+  lv_obj_set_scrollbar_mode(pager, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_set_flex_flow(pager, LV_FLEX_FLOW_ROW);
+  lv_obj_add_event_cb(pager, onHomeScroll, LV_EVENT_SCROLL_END, NULL);
+
+  lv_obj_t *p1 = homePage(pager);
+  tile(p1, 0, "Ask AI", &icon_ask, C_ASK, openAsk, (void *)1);
+  tile(p1, 1, "Clock", &icon_clock, C_CLOCK, openClockAt, (void *)0);
+  tile(p1, 2, "Wi-Fi check", &icon_wifi, C_WIFI, openCheck, NULL);
+  tile(p1, 3, "Steps", &icon_steps, 0xB45CF0, openSteps, NULL);
+  lv_obj_t *set = tile(p1, 4, "Settings", &icon_settings, C_SET, openSettings, NULL);
+  tile(p1, 5, "Remote", &icon_remote, 0xFF7AB0, openRemote, NULL);
+
+  lv_obj_t *p2 = homePage(pager);
+  tile(p2, 0, "Reader", &icon_reader, 0x2DD4BF, openReader, NULL);
+  tile(p2, 1, "Music", &icon_music, 0xFF8A3D, openMusic, NULL);
 
   homeNew = box(s, 0, 0, 18, 18);  // a dot on Settings when an update is ready
   lv_obj_set_style_radius(homeNew, LV_RADIUS_CIRCLE, 0);
@@ -1816,17 +1861,21 @@ static void openHome(lv_event_t *e) {
   lv_obj_set_style_bg_opa(homeNew, LV_OPA_COVER, 0);
   lv_obj_align_to(homeNew, set, LV_ALIGN_TOP_RIGHT, 2, -2);
 
+  // Page dots, centred at the bottom.
+  for (int i = 0; i < 2; i++) {
+    homeDots[i] = box(s, 0, 0, 10, 10);
+    lv_obj_set_style_radius(homeDots[i], LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(homeDots[i], lv_color_hex(C_TEXT), 0);
+    lv_obj_align(homeDots[i], LV_ALIGN_BOTTOM_MID, i == 0 ? -10 : 10, -12);
+  }
+  paintDots(0);
+
   homeTime = label(s, "", F28, C_TEXT);
   lv_obj_align(homeTime, LV_ALIGN_TOP_LEFT, 20, 18);
   homeStatus = label(s, "", F20, C_DIM);
   lv_obj_align(homeStatus, LV_ALIGN_TOP_RIGHT, -20, 23);
   homeWifi = label(s, ICON_WIFI, &font_icons_small, C_TEXT);
   lv_obj_align(homeWifi, LV_ALIGN_TOP_RIGHT, -82, 18);
-  // Keep the clock, signal and update dot still while the grid scrolls.
-  lv_obj_add_flag(homeTime, LV_OBJ_FLAG_FLOATING);
-  lv_obj_add_flag(homeStatus, LV_OBJ_FLAG_FLOATING);
-  lv_obj_add_flag(homeWifi, LV_OBJ_FLAG_FLOATING);
-  lv_obj_add_flag(homeNew, LV_OBJ_FLAG_FLOATING);
   tickHome();
 }
 

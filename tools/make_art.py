@@ -173,6 +173,13 @@ def book(d, n):
         d.line([(n*0.24, y), (n*0.44, y - n*0.015)], fill=0, width=int(n*0.025))
         d.line([(n*0.56, y - n*0.015), (n*0.76, y)], fill=0, width=int(n*0.025))
 
+def music(d, n):
+    d.ellipse([n*0.16, n*0.60, n*0.40, n*0.80], fill=255)   # left note head
+    d.ellipse([n*0.56, n*0.50, n*0.80, n*0.70], fill=255)   # right note head
+    d.rectangle([n*0.37, n*0.20, n*0.41, n*0.70], fill=255) # left stem
+    d.rectangle([n*0.76, n*0.10, n*0.80, n*0.60], fill=255) # right stem
+    d.polygon([(n*0.37, n*0.20), (n*0.80, n*0.10), (n*0.80, n*0.24), (n*0.37, n*0.34)], fill=255)  # beam
+
 icon("icon_ask", mic)
 icon("icon_clock", clock)
 icon("icon_wifi", shield)
@@ -180,3 +187,4 @@ icon("icon_settings", gear)
 icon("icon_steps", steps)
 icon("icon_remote", remote)
 icon("icon_reader", book)
+icon("icon_music", music)

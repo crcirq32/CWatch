@@ -253,7 +253,8 @@ int main() {
   shot("01-home");
   tap(276, 236); shot("01b-steps"); back();   // Steps tile
   tap(276, 364); shot("01c-remote"); back();  // Remote tile
-  tapTile("Reader"); shot("41-reader");       // scrolls down to the 7th tile
+  swipe(300, 60, 224); shot("01d-home2");      // swipe to the second page (Reader, Music)
+  tapTile("Reader"); shot("41-reader");
   press("The Odyssey.txt"); shot("42-book");
   press("Read aloud"); shot("43-reading");
   back();                                      // leave the book, back to the list
