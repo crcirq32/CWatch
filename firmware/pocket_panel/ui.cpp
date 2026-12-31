@@ -133,12 +133,20 @@ static void show(lv_obj_t *o, bool on) {
 }
 
 // Swap to an empty black screen. The old one is deleted once its event is over.
+// Dimming of the starfield behind the next screen (0 = full brightness).
+// Home sets this to 0; app screens darken it a little so text stays readable.
+static lv_opa_t nextDim = 150;
+
 static lv_obj_t *newScreen(void (*tick)()) {
   lv_obj_t *old = lv_screen_active();
   lv_obj_t *s = lv_obj_create(NULL);
   lv_obj_remove_style_all(s);
   lv_obj_set_style_bg_color(s, lv_color_hex(C_BG), 0);
   lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_image_src(s, &bg_home, 0);
+  lv_obj_set_style_bg_image_recolor(s, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_image_recolor_opa(s, nextDim, 0);
+  nextDim = 150;
   lv_obj_set_style_text_font(s, F20, 0);
   lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
   screenTick = tick;
@@ -1607,10 +1615,8 @@ static lv_obj_t *tile(lv_obj_t *page, int i, const char *name, const lv_image_ds
 
 static void openHome(lv_event_t *e) {
   (void)e;
+  nextDim = 0;  // home shows the starfield at full brightness
   lv_obj_t *s = newScreen(tickHome);
-  lv_obj_t *bg = lv_image_create(s);
-  lv_image_set_src(bg, &bg_home);
-  lv_obj_set_pos(bg, 0, 0);
 
   tile(s, 0, "Ask AI", &icon_ask, C_ASK, openAsk, (void *)1);
   tile(s, 1, "Clock", &icon_clock, C_CLOCK, openClockAt, (void *)0);
