@@ -11,9 +11,11 @@ A voice assistant watch on the Waveshare ESP32-S3-Touch-AMOLED-1.8, with a web p
 | Ask Claude | Speak or type a question and read the answer. Can also send requests to change the watch itself. |
 | Clock | Clock, alarm, timer and stopwatch |
 | Wi-Fi check | Signal, security, channel, router, internet, DNS, login pages and copycat networks, for the network you joined |
-| Settings | Brightness, saturation, black and white, Wi-Fi, Bluetooth |
+| Settings | Brightness, saturation, black and white, Wi-Fi, Bluetooth, updates |
+| Settings > Developer | Live Wi-Fi signal graph, and a port scanner for devices on your own network. Claude can explain the results. |
+| Remote | Play, pause, skip and volume for a phone or Mac paired over Bluetooth |
 
-Swipe the home screen for shortcuts to the timer, stopwatch, alarm and a Bluetooth media remote. The BOOT button asks Claude a question from anywhere. The screen turns off after a minute; touch it to wake it.
+Swipe the home screen for the remote. The BOOT button asks Claude a question from anywhere. The screen turns off after a minute; touch it to wake it.
 
 ## What it needs
 
