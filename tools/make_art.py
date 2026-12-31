@@ -180,6 +180,11 @@ def music(d, n):
     d.rectangle([n*0.76, n*0.10, n*0.80, n*0.60], fill=255) # right stem
     d.polygon([(n*0.37, n*0.20), (n*0.80, n*0.10), (n*0.80, n*0.24), (n*0.37, n*0.34)], fill=255)  # beam
 
+def files(d, n):
+    d.rounded_rectangle([n*0.16, n*0.28, n*0.48, n*0.42], radius=n*0.04, fill=255)  # tab
+    d.rounded_rectangle([n*0.14, n*0.36, n*0.86, n*0.74], radius=n*0.06, fill=255)  # body
+    d.rectangle([n*0.14, n*0.47, n*0.86, n*0.50], fill=0)  # a seam line
+
 icon("icon_ask", mic)
 icon("icon_clock", clock)
 icon("icon_wifi", shield)
@@ -188,3 +193,4 @@ icon("icon_steps", steps)
 icon("icon_remote", remote)
 icon("icon_reader", book)
 icon("icon_music", music)
+icon("icon_files", files)

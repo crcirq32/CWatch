@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 #include "../../firmware/pocket_panel/hw.h"
 #include "../../firmware/pocket_panel/ui.h"
 
@@ -127,6 +128,32 @@ void hwSpeakStop() { sSpeak = SPEAK_IDLE; }
 SpeakState hwSpeakState() { return sSpeak; }
 int hwSpeakProgress() { return 42; }
 const char *hwSpeakProblem() { return ""; }
+// Files browser (pretend SD tree)
+struct FEnt { const char *name; bool dir; long size; };
+static std::string fdir = "";
+static std::vector<FEnt> flist;
+static void frescan() {
+  flist.clear();
+  if (fdir.empty()) flist = {{"Books", true, 0}, {"DCIM", true, 0}, {"capture.pcap", false, 3200000}, {"readme.txt", false, 1024}};
+  else if (fdir == "Books") flist = {{"Welcome.txt", false, 12288}, {"The Odyssey.txt", false, 24576}, {"Notes.txt", false, 36864}};
+}
+int hwFilesEnter() { fdir = ""; frescan(); return flist.size(); }
+int hwFilesScan() { frescan(); return flist.size(); }
+void hwFilesLeave() {}
+int hwFilesCount() { return flist.size(); }
+bool hwFilesItem(int i, char *n, int sz, bool *d, long *s) {
+  if (i < 0 || i >= (int)flist.size()) return false;
+  snprintf(n, sz, "%s", flist[i].name); if (d) *d = flist[i].dir; if (s) *s = flist[i].size; return true;
+}
+const char *hwFilesPath() { return fdir.c_str(); }
+bool hwFilesDown(const char *n) { fdir = n; frescan(); return true; }
+bool hwFilesUp() { if (fdir.empty()) return false; fdir = ""; frescan(); return true; }
+bool hwFilesOpenText(const char *) { return true; }
+const char *hwFilesText() { return "This is a text file stored on the SD card, shown by the Files viewer in the simulator."; }
+long hwFilesTextLen() { return 84; }
+const char *hwFilesTitle() { return "Welcome.txt"; }
+void hwFilesCloseText() {}
+const char *hwFilesProblem() { return "No SD card. Put one in and open Files again."; }
 static CardState cardIs = CARD_UNREADABLE;
 static int formats = 0;
 static bool capturing = false;
@@ -261,6 +288,10 @@ int main() {
   back();                                      // leave the book, back to the list
   press("Upload files"); shot("44-upload");
   back(); back();                              // stop the hotspot, then home
+  swipe(300, 60, 224); tapTile("Files"); shot("45-files");
+  press("Books"); shot("46-files-books");
+  press("Welcome.txt"); shot("47-file-view");
+  back(); back(); back();                      // file view -> Books -> root -> home
 
   // Ask
   tap(92, 108);

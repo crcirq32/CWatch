@@ -151,6 +151,22 @@ const char *hwUploadPass();   // its Wi-Fi password
 const char *hwUploadUrl();    // http://192.168.8.8/
 int hwUploadCount();          // files received since it was switched on
 
+// ---- Files (the Files app): browse the whole SD card
+int hwFilesEnter();                 // hold the card, list the root; count, or -1 if no card
+void hwFilesLeave();
+int hwFilesScan();
+int hwFilesCount();
+bool hwFilesItem(int i, char *name, int n, bool *isDir, long *size);
+const char *hwFilesPath();          // current folder under the card root ("" = root)
+bool hwFilesDown(const char *name); // enter a subfolder
+bool hwFilesUp();                   // go up a level; false at the root
+bool hwFilesOpenText(const char *name);  // load a file into memory to view
+const char *hwFilesText();
+long hwFilesTextLen();
+const char *hwFilesTitle();
+void hwFilesCloseText();
+const char *hwFilesProblem();
+
 // ---- Read aloud (text to speech, through the speaker)
 enum SpeakState { SPEAK_IDLE, SPEAK_FETCHING, SPEAK_PLAYING, SPEAK_ERROR };
 void hwSpeak(const char *text);
