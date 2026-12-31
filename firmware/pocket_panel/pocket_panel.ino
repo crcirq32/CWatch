@@ -5,6 +5,7 @@
 //   hw_card.cpp       SD card, packet capture
 //   hw_wifi.cpp       Wi-Fi, time, Wi-Fi check
 //   hw_scan.cpp       port scanner
+//   hw_steps.cpp      step counter
 //   hw_bluetooth.cpp  media remote
 //   hw_update.cpp     updates over Wi-Fi
 //   board.cpp         touch, battery, clock chip, sound chip
@@ -242,6 +243,7 @@ void setup() {
 
   askBegin();
   wifiBegin();
+  stepsBegin();
   hwApplyDisplay();
   uiBegin();
   if (settings.bluetooth) hwBluetooth(true);
@@ -263,6 +265,7 @@ void loop() {
   readUsb();
   wifiLoop();
   updateLoop();
+  stepsLoop();
   if (uiKeepAwake()) {
     if (asleep) sleepNow(false);
     lv_display_trigger_activity(NULL);

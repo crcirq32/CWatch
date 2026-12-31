@@ -10,6 +10,14 @@ LV_FONT_DECLARE(font_icons);
 LV_FONT_DECLARE(font_icons_small);
 LV_FONT_DECLARE(font_clock);
 
+LV_IMAGE_DECLARE(bg_home);
+LV_IMAGE_DECLARE(icon_ask);
+LV_IMAGE_DECLARE(icon_clock);
+LV_IMAGE_DECLARE(icon_wifi);
+LV_IMAGE_DECLARE(icon_settings);
+LV_IMAGE_DECLARE(icon_steps);
+LV_IMAGE_DECLARE(icon_remote);
+
 #define ICON_MIC "\xEF\x84\xB0"
 #define ICON_CLOCK "\xEF\x80\x97"
 #define ICON_STOPWATCH "\xEF\x8B\xB2"
@@ -125,12 +133,20 @@ static void show(lv_obj_t *o, bool on) {
 }
 
 // Swap to an empty black screen. The old one is deleted once its event is over.
+// Dimming of the starfield behind the next screen (0 = full brightness).
+// Home sets this to 0; app screens darken it a little so text stays readable.
+static lv_opa_t nextDim = 150;
+
 static lv_obj_t *newScreen(void (*tick)()) {
   lv_obj_t *old = lv_screen_active();
   lv_obj_t *s = lv_obj_create(NULL);
   lv_obj_remove_style_all(s);
   lv_obj_set_style_bg_color(s, lv_color_hex(C_BG), 0);
   lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_image_src(s, &bg_home, 0);
+  lv_obj_set_style_bg_image_recolor(s, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_image_recolor_opa(s, nextDim, 0);
+  nextDim = 150;
   lv_obj_set_style_text_font(s, F20, 0);
   lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
   screenTick = tick;
@@ -156,45 +172,143 @@ static lv_obj_t *typeArea;
 static void (*typeDone)(const char *);
 static lv_event_cb_t typeBack;
 
-static void onTypeEvent(lv_event_t *e) {
-  lv_event_code_t code = lv_event_get_code(e);
-  if (code == LV_EVENT_READY) {
-    static char text[400];
-    snprintf(text, sizeof(text), "%s", lv_textarea_get_text(typeArea));
-    if (text[0]) typeDone(text);
-  } else if (code == LV_EVENT_CANCEL) {
-    typeBack(e);
+// ---------- On-screen keyboard: big keys in a scrollable pad ----------
+
+static lv_obj_t *keyPad;
+static int kbPage;  // 0 lower, 1 upper, 2 symbols
+static bool kbNumeric;
+
+enum { K_CHAR, K_CAPS, K_SYM, K_ABC, K_SPACE, K_BKSP, K_ENTER };
+
+static void buildKeys();
+
+static void kbSend() {
+  static char text[400];
+  snprintf(text, sizeof(text), "%s", lv_textarea_get_text(typeArea));
+  if (text[0]) typeDone(text);
+}
+
+static void onKey(lv_event_t *e) {
+  int code = (int)(intptr_t)lv_event_get_user_data(e);
+  lv_obj_t *b = (lv_obj_t *)lv_event_get_target(e);
+  switch (code) {
+    case K_CHAR: lv_textarea_add_text(typeArea, lv_label_get_text(lv_obj_get_child(b, 0))); break;
+    case K_SPACE: lv_textarea_add_text(typeArea, " "); break;
+    case K_BKSP: lv_textarea_delete_char(typeArea); break;
+    case K_CAPS: kbPage = kbPage == 0 ? 1 : 0; buildKeys(); break;
+    case K_SYM: kbPage = 2; buildKeys(); break;
+    case K_ABC: kbPage = 0; buildKeys(); break;
+    case K_ENTER: kbSend(); break;
   }
 }
 
-static lv_obj_t *openKeyboard(const char *title, bool password, int limit, lv_event_cb_t back, void (*done)(const char *)) {
-  typeDone = done;
-  typeBack = back;
-  lv_obj_t *s = appScreen(title, nullptr, back);
-  typeArea = lv_textarea_create(s);
-  lv_obj_set_size(typeArea, SCREEN_W - 32, 96);
-  lv_obj_align(typeArea, LV_ALIGN_TOP_MID, 0, 74);
-  lv_obj_set_style_text_font(typeArea, F20, 0);
-  lv_obj_set_style_bg_color(typeArea, lv_color_hex(C_CARD), 0);
-  lv_obj_set_style_border_width(typeArea, 0, 0);
-  lv_obj_set_style_radius(typeArea, 16, 0);
-  lv_textarea_set_max_length(typeArea, limit);
-  lv_textarea_set_one_line(typeArea, password);
-  // Shown as typed: mistakes on a keyboard this small are easy to make.
-  lv_obj_t *k = lv_keyboard_create(s);
-  lv_obj_set_size(k, SCREEN_W, 262);
-  lv_obj_align(k, LV_ALIGN_BOTTOM_MID, 0, -10);
-  lv_obj_set_style_bg_color(k, lv_color_hex(C_BG), 0);
-  lv_obj_set_style_pad_all(k, 4, 0);
-  lv_obj_set_style_pad_gap(k, 5, 0);
-  lv_obj_set_style_text_font(k, F20, LV_PART_ITEMS);
-  lv_keyboard_set_textarea(k, typeArea);
-  lv_obj_add_event_cb(k, onTypeEvent, LV_EVENT_READY, NULL);
-  if (password) lv_obj_add_event_cb(typeArea, onTypeEvent, LV_EVENT_READY, NULL);  // the Enter key
-  lv_obj_add_event_cb(k, onTypeEvent, LV_EVENT_CANCEL, NULL);
-  return k;
+static lv_obj_t *keyRow(int height) {
+  lv_obj_t *row = lv_obj_create(keyPad);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, lv_pct(100), height);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(row, 6, 0);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  return row;
 }
 
+static void addKey(lv_obj_t *row, const char *text, int code, int grow, uint32_t color, const lv_font_t *font) {
+  lv_obj_t *b = lv_button_create(row);
+  lv_obj_remove_style_all(b);
+  lv_obj_set_height(b, lv_pct(100));
+  lv_obj_set_flex_grow(b, grow);
+  lv_obj_set_style_radius(b, 10, 0);
+  lv_obj_set_style_bg_color(b, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_opa(b, LV_OPA_50, LV_STATE_PRESSED);
+  lv_obj_add_event_cb(b, onKey, LV_EVENT_CLICKED, (void *)(intptr_t)code);
+  lv_obj_center(label(b, text, font, C_TEXT));
+}
+
+static void addChars(const char *chars, int height) {
+  lv_obj_t *row = keyRow(height);
+  char one[2] = {0, 0};
+  for (const char *p = chars; *p; p++) {
+    one[0] = *p;
+    addKey(row, one, K_CHAR, 10, C_CARD2, F28);
+  }
+}
+
+static void addLetterRow(const char *chars, const char *leftKey, int leftCode, uint32_t leftColor) {
+  lv_obj_t *row = keyRow(58);
+  addKey(row, leftKey, leftCode, 15, leftColor, F20);
+  char one[2] = {0, 0};
+  for (const char *p = chars; *p; p++) {
+    one[0] = *p;
+    addKey(row, one, K_CHAR, 10, C_CARD2, F28);
+  }
+  addKey(row, "Del", K_BKSP, 15, C_CARD, F20);
+}
+
+static void buildKeys() {
+  lv_obj_clean(keyPad);
+  if (kbNumeric) {
+    addChars("123", 72);
+    addChars("456", 72);
+    addChars("789", 72);
+    lv_obj_t *row = keyRow(72);
+    addKey(row, ".", K_CHAR, 10, C_CARD2, F28);
+    addKey(row, "0", K_CHAR, 10, C_CARD2, F28);
+    addKey(row, "Del", K_BKSP, 10, C_CARD, F20);
+    addKey(keyRow(72), "Enter", K_ENTER, 10, C_WIFI, F20);
+    return;
+  }
+  addChars("1234567890", 58);
+  if (kbPage == 2) {
+    addChars("@#$%&*-_+=", 58);
+    addChars("()!?.,/:;'", 58);
+    addChars("\"\\|~^`{}[]", 58);
+  } else if (kbPage == 1) {
+    addChars("QWERTYUIOP", 58);
+    addChars("ASDFGHJKL", 58);
+    addLetterRow("ZXCVBNM", "caps", K_CAPS, C_SET);
+  } else {
+    addChars("qwertyuiop", 58);
+    addChars("asdfghjkl", 58);
+    addLetterRow("zxcvbnm", "caps", K_CAPS, C_CARD);
+  }
+  lv_obj_t *row = keyRow(58);
+  addKey(row, kbPage == 2 ? "ABC" : "#+=", kbPage == 2 ? K_ABC : K_SYM, 15, C_CARD, F20);
+  addKey(row, "Space", K_SPACE, 40, C_CARD2, F20);
+  addKey(row, "Enter", K_ENTER, 20, C_WIFI, F20);
+}
+
+static lv_obj_t *openKeyboard(const char *title, int limit, bool numeric, bool multiline, lv_event_cb_t back,
+                              void (*done)(const char *)) {
+  typeDone = done;
+  typeBack = back;
+  kbNumeric = numeric;
+  kbPage = 0;
+  lv_obj_t *s = appScreen(title, nullptr, back);
+  int taH = multiline ? 100 : 60;
+  typeArea = lv_textarea_create(s);
+  lv_obj_set_size(typeArea, SCREEN_W - 32, taH);
+  lv_obj_align(typeArea, LV_ALIGN_TOP_MID, 0, 66);
+  lv_obj_set_style_text_font(typeArea, F20, 0);
+  lv_obj_set_style_bg_color(typeArea, lv_color_hex(C_CARD), 0);
+  lv_obj_set_style_text_color(typeArea, lv_color_hex(C_TEXT), 0);
+  lv_obj_set_style_border_width(typeArea, 0, 0);
+  lv_obj_set_style_radius(typeArea, 14, 0);
+  lv_textarea_set_max_length(typeArea, limit);
+  lv_textarea_set_one_line(typeArea, !multiline);
+  // Shown as typed, not hidden: mistakes are easy to make on a small screen.
+  int top = taH + 76;
+  keyPad = box(s, 0, top, SCREEN_W, SCREEN_H - top);
+  lv_obj_add_flag(keyPad, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(keyPad, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(keyPad, LV_SCROLLBAR_MODE_ON);
+  lv_obj_set_flex_flow(keyPad, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_all(keyPad, 6, 0);
+  lv_obj_set_style_pad_row(keyPad, 6, 0);
+  lv_obj_set_style_pad_right(keyPad, 14, 0);  // leave room for the scrollbar
+  buildKeys();
+  return typeArea;
+}
 // ---------- Ask ----------
 
 static lv_obj_t *askScroll, *askPrompt, *askHint, *askQuestion, *askAnswer, *askMic, *askMicIcon, *askPulse, *askSpinner;
@@ -296,7 +410,7 @@ static void onTyped(const char *text) {
 
 static void onAskType(lv_event_t *e) {
   (void)e;
-  openKeyboard("Question", false, 390, openAsk, onTyped);
+  openKeyboard("Question", 390, false, true, openAsk, onTyped);
 }
 
 static void onAskBack(lv_event_t *e) {
@@ -970,6 +1084,7 @@ static int devLow, devHigh;
 
 static void openScanner(lv_event_t *e);
 static void openCapture(lv_event_t *e);
+static void openSteps(lv_event_t *e);
 static lv_obj_t *devCapture;
 
 static void tickDeveloper() {
@@ -1092,8 +1207,7 @@ static void onAddress(const char *text) {
 static void onEditAddress(lv_event_t *e) {
   (void)e;
   if (hwScanRunning()) return;
-  lv_obj_t *keys = openKeyboard("Address", true, 15, openScanner, onAddress);
-  lv_keyboard_set_mode(keys, LV_KEYBOARD_MODE_NUMBER);
+  openKeyboard("Address", 15, true, false, openScanner, onAddress);
   lv_textarea_set_text(typeArea, scanTarget);
 }
 
@@ -1291,7 +1405,7 @@ static void onNetwork(lv_event_t *e) {
   if (!hwWifiScanItem((int)(intptr_t)lv_event_get_user_data(e), &n)) return;
   snprintf(wifiPick, sizeof(wifiPick), "%s", n.ssid);
   if (n.locked) {
-    openKeyboard("Password", true, 63, openWifi, onPassword);
+    openKeyboard("Password", 63, false, false, openWifi, onPassword);
   } else {
     hwWifiJoin(wifiPick, "");
     openWifi(nullptr);
@@ -1415,7 +1529,7 @@ static void openRemote(lv_event_t *e) {
 
 // ---------- Home ----------
 
-static lv_obj_t *homeTime, *homeStatus, *homeWifi, *homeTiles, *homeDots[2], *homeNew;
+static lv_obj_t *homeTime, *homeStatus, *homeWifi, *homeNew;
 
 static void tickHome() {
   struct tm t;
@@ -1430,68 +1544,99 @@ static void tickHome() {
   lv_obj_set_style_text_color(homeWifi, lv_color_hex(hwWifiState() == WIFI_JOINED ? C_TEXT : 0x555D64), 0);
 }
 
-static void showHomeDots() {
-  if (!homeDots[1]) return;
-  int page = (lv_obj_get_scroll_x(homeTiles) + SCREEN_W / 2) / SCREEN_W;  // 0 more, 1 home, 2 more
-  for (int i = 0; i < 2; i++)
-    lv_obj_set_style_bg_color(homeDots[i], lv_color_hex((page != 1) == (i == 1) ? C_TEXT : 0x4A5359), 0);
+// ---------- Steps ----------
+
+static lv_obj_t *stepsArc, *stepsNum, *stepsCap, *stepsSub;
+
+static void tickSteps() {
+  if (!hwStepsAvailable()) {
+    setText(stepsNum, "--");
+    setText(stepsCap, "");
+    setText(stepsSub, "No motion sensor on this board");
+    lv_arc_set_value(stepsArc, 0);
+    return;
+  }
+  int n = hwSteps(), goal = hwStepGoal();
+  char t[64];
+  snprintf(t, sizeof(t), "%d", n);
+  setText(stepsNum, t);
+  setText(stepsCap, "steps");
+  lv_arc_set_value(stepsArc, goal ? (int)((long)(n < goal ? n : goal) * 1000 / goal) : 1000);
+  int m = n * 72 / 100;  // a stride is roughly 0.72 m
+  if (m >= 1000) snprintf(t, sizeof(t), "of %d\n%d.%02d km", goal, m / 1000, (m % 1000) / 10);
+  else snprintf(t, sizeof(t), "of %d\n%d m", goal, m);
+  setText(stepsSub, t);
 }
 
-static void onHomeScroll(lv_event_t *e) {
+static void openSteps(lv_event_t *e) {
   (void)e;
-  showHomeDots();
+  lv_obj_t *s = appScreen("Steps", tickSteps);
+  stepsArc = lv_arc_create(s);
+  lv_obj_set_size(stepsArc, 250, 250);
+  lv_obj_align(stepsArc, LV_ALIGN_TOP_MID, 0, 80);
+  lv_arc_set_rotation(stepsArc, 270);
+  lv_arc_set_bg_angles(stepsArc, 0, 360);
+  lv_arc_set_range(stepsArc, 0, 1000);
+  lv_obj_remove_style(stepsArc, NULL, LV_PART_KNOB);
+  lv_obj_remove_flag(stepsArc, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_arc_width(stepsArc, 18, LV_PART_MAIN);
+  lv_obj_set_style_arc_width(stepsArc, 18, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(stepsArc, lv_color_hex(C_CARD), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(stepsArc, lv_color_hex(0xB45CF0), LV_PART_INDICATOR);
+  stepsNum = label(s, "", F48, C_TEXT);
+  lv_obj_align_to(stepsNum, stepsArc, LV_ALIGN_CENTER, 0, -8);
+  stepsCap = label(s, "", F20, C_DIM);
+  lv_obj_align_to(stepsCap, stepsArc, LV_ALIGN_CENTER, 0, 34);
+  stepsSub = centred(s, F20, C_DIM, 352);
+  tickSteps();
 }
 
-static void tile(lv_obj_t *page, int i, const char *name, const char *icon, uint32_t color, uint32_t ink, lv_event_cb_t cb, void *data) {
-  lv_obj_t *b = button(page, 156, 160, color, cb, data);
-  lv_obj_set_pos(b, 22 + (i % 2) * 168, 66 + (i / 2) * 172);
-  lv_obj_align(label(b, icon, &font_icons, ink), LV_ALIGN_TOP_MID, 0, 38);
-  lv_obj_align(label(b, name, F20, ink), LV_ALIGN_BOTTOM_MID, 0, -22);
-}
+// ---------- Home ----------
 
-static void morePage(lv_obj_t *p) {
-  tile(p, 0, "Remote", ICON_REMOTE, C_CARD, C_TEXT, openRemote, NULL);
+// A round app button with its name beneath it, in a 2 x 3 grid.
+static lv_obj_t *tile(lv_obj_t *page, int i, const char *name, const lv_image_dsc_t *icon, uint32_t color,
+                      lv_event_cb_t cb, void *data) {
+  int cx = 92 + (i % 2) * 184, top = 56 + (i / 2) * 128, dia = 104;
+  lv_obj_t *b = button(page, dia, dia, color, cb, data);
+  lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(b, 240, 0);
+  lv_obj_set_pos(b, cx - dia / 2, top);
+  lv_obj_t *im = lv_image_create(b);
+  lv_image_set_src(im, icon);
+  lv_obj_set_style_image_recolor(im, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_image_recolor_opa(im, LV_OPA_COVER, 0);
+  lv_obj_center(im);
+  lv_obj_t *l = label(page, name, F20, C_TEXT);
+  lv_obj_set_width(l, 180);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(l, cx - 90, top + dia + 2);
+  return b;
 }
 
 static void openHome(lv_event_t *e) {
   (void)e;
-  homeDots[0] = homeDots[1] = nullptr;
+  nextDim = 0;  // home shows the starfield at full brightness
   lv_obj_t *s = newScreen(tickHome);
-  // The second page sits on both sides, so swiping either way reaches it.
-  homeTiles = lv_tileview_create(s);
-  lv_obj_set_style_bg_color(homeTiles, lv_color_hex(C_BG), 0);
-  lv_obj_set_scrollbar_mode(homeTiles, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_add_event_cb(homeTiles, onHomeScroll, LV_EVENT_SCROLL, NULL);
-  lv_obj_t *left = lv_tileview_add_tile(homeTiles, 0, 0, LV_DIR_RIGHT);
-  lv_obj_t *home = lv_tileview_add_tile(homeTiles, 1, 0, LV_DIR_HOR);
-  lv_obj_t *right = lv_tileview_add_tile(homeTiles, 2, 0, LV_DIR_LEFT);
-  morePage(left);
-  morePage(right);
-  tile(home, 0, "Ask AI", ICON_MIC, C_ASK, 0x000000, openAsk, (void *)1);
-  tile(home, 1, "Clock", ICON_CLOCK, C_CLOCK, 0x000000, openClockAt, (void *)0);
-  tile(home, 2, "Wi-Fi check", ICON_SHIELD, C_WIFI, 0x000000, openCheck, NULL);
-  tile(home, 3, "Settings", ICON_GEAR, C_SET, 0x000000, openSettings, NULL);
 
-  homeNew = box(home, 22 + 168 + 156 - 34, 66 + 172 + 16, 16, 16);  // on the Settings tile: an update is ready
+  tile(s, 0, "Ask AI", &icon_ask, C_ASK, openAsk, (void *)1);
+  tile(s, 1, "Clock", &icon_clock, C_CLOCK, openClockAt, (void *)0);
+  tile(s, 2, "Wi-Fi check", &icon_wifi, C_WIFI, openCheck, NULL);
+  tile(s, 3, "Steps", &icon_steps, 0xB45CF0, openSteps, NULL);
+  lv_obj_t *set = tile(s, 4, "Settings", &icon_settings, C_SET, openSettings, NULL);
+  tile(s, 5, "Remote", &icon_remote, 0xFF7AB0, openRemote, NULL);
+
+  homeNew = box(s, 0, 0, 18, 18);  // a dot on Settings when an update is ready
   lv_obj_set_style_radius(homeNew, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_color(homeNew, lv_color_hex(C_TEXT), 0);
   lv_obj_set_style_bg_opa(homeNew, LV_OPA_COVER, 0);
+  lv_obj_align_to(homeNew, set, LV_ALIGN_TOP_RIGHT, 2, -2);
 
   homeTime = label(s, "", F28, C_TEXT);
-  lv_obj_align(homeTime, LV_ALIGN_TOP_LEFT, 34, 20);
+  lv_obj_align(homeTime, LV_ALIGN_TOP_LEFT, 20, 18);
   homeStatus = label(s, "", F20, C_DIM);
-  lv_obj_align(homeStatus, LV_ALIGN_TOP_RIGHT, -34, 25);
+  lv_obj_align(homeStatus, LV_ALIGN_TOP_RIGHT, -20, 23);
   homeWifi = label(s, ICON_WIFI, &font_icons_small, C_TEXT);
-  lv_obj_align(homeWifi, LV_ALIGN_TOP_RIGHT, -98, 20);
-  for (int i = 0; i < 2; i++) {
-    homeDots[i] = box(s, 0, 0, 9, 9);
-    lv_obj_set_style_radius(homeDots[i], LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(homeDots[i], LV_OPA_COVER, 0);
-    lv_obj_align(homeDots[i], LV_ALIGN_BOTTOM_MID, i ? 9 : -9, -14);
-  }
-  lv_obj_update_layout(homeTiles);
-  lv_tileview_set_tile(homeTiles, home, LV_ANIM_OFF);
-  showHomeDots();
+  lv_obj_align(homeWifi, LV_ALIGN_TOP_RIGHT, -82, 18);
   tickHome();
 }
 

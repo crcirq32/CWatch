@@ -34,6 +34,10 @@ void boardBegin();  // I2C, display and touch reset, board detection
 bool touchRead(int16_t *x, int16_t *y);
 void cardPinHigh();  // the SD card needs its fourth data pin held high
 
+// Motion sensor (QMI8658, for the step counter)
+bool imuBegin();  // false if the sensor isn't there
+bool imuReadAccel(float *x, float *y, float *z);  // in g
+
 bool rtcRead(time_t *utc);  // false if the clock chip lost its time
 void rtcWrite(time_t utc);
 

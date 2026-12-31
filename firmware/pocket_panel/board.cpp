@@ -7,6 +7,7 @@
 #define ADDR_EXPANDER 0x20  // TCA9554, drives the display and touch resets
 #define ADDR_PMU 0x34       // AXP2101 battery and power chip
 #define ADDR_RTC 0x51       // PCF85063 clock
+#define ADDR_IMU 0x6B       // QMI8658 motion sensor
 #define ADDR_CODEC 0x18     // ES8311 sound
 
 BoardRev boardRev = BOARD_UNKNOWN;
@@ -51,6 +52,28 @@ void boardBegin() {
     else if (i2cPresent(ADDR_FT3168)) boardRev = BOARD_V1;
     else delay(10);
   }
+}
+
+// QMI8658, accelerometer only: +/-4g at 125 Hz. 8192 raw units per g.
+bool imuBegin() {
+  uint8_t who;
+  if (!i2cRead(ADDR_IMU, 0x00, &who, 1) || who != 0x05) return false;
+  i2cWrite(ADDR_IMU, 0x60, 0xB0);  // reset
+  delay(20);
+  i2cWrite(ADDR_IMU, 0x02, 0x40);  // CTRL1: read several registers in one go
+  i2cWrite(ADDR_IMU, 0x03, 0x16);  // CTRL2: accelerometer +/-4g, 125 Hz
+  i2cWrite(ADDR_IMU, 0x08, 0x01);  // CTRL7: turn the accelerometer on
+  delay(20);
+  return true;
+}
+
+bool imuReadAccel(float *x, float *y, float *z) {
+  uint8_t d[6];
+  if (!i2cRead(ADDR_IMU, 0x35, d, 6)) return false;
+  *x = (int16_t)(d[0] | d[1] << 8) / 8192.0f;
+  *y = (int16_t)(d[2] | d[3] << 8) / 8192.0f;
+  *z = (int16_t)(d[4] | d[5] << 8) / 8192.0f;
+  return true;
 }
 
 void cardPinHigh() {
