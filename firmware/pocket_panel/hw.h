@@ -147,6 +147,7 @@ void hwUploadStart();
 void hwUploadStop();
 bool hwUploadActive();
 const char *hwUploadSsid();   // the hotspot name to join
+const char *hwUploadPass();   // its Wi-Fi password
 const char *hwUploadUrl();    // http://192.168.8.8/
 int hwUploadCount();          // files received since it was switched on
 
