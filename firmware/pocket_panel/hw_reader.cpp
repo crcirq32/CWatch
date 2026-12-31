@@ -21,6 +21,7 @@
 #define READ_CAP (1024 * 1024)  // read at most 1 MB of a file for the screen
 #define SAVE_CAP (4 * 1024 * 1024)
 #define AP_SSID "CWatch-Reader"
+#define AP_PASS "readbooks"  // WPA2 password so phones will join the hotspot
 
 static char names[MAX_BOOKS][NAME_MAX];
 static long sizes[MAX_BOOKS];
@@ -166,7 +167,7 @@ void hwUploadStart() {
   mkdir(booksDir().c_str(), 0777);
   WiFi.mode(WIFI_AP_STA);  // keep the joined network, add a hotspot
   WiFi.softAPConfig(IPAddress(192, 168, 8, 8), IPAddress(192, 168, 8, 8), IPAddress(255, 255, 255, 0));
-  WiFi.softAP(AP_SSID);
+  WiFi.softAP(AP_SSID, AP_PASS);  // secured (WPA2)
   received = 0;
   apOn = true;
 }
@@ -184,6 +185,7 @@ void hwUploadStop() {
 
 bool hwUploadActive() { return apOn; }
 const char *hwUploadSsid() { return AP_SSID; }
+const char *hwUploadPass() { return AP_PASS; }
 const char *hwUploadUrl() { return "http://192.168.8.8/"; }
 int hwUploadCount() { return received; }
 

@@ -1738,11 +1738,14 @@ static void openUpload(lv_event_t *e) {
   lv_obj_t *s = appScreen("Upload", tickUpload, stopUpload);
   lv_obj_t *c = column(s, 72, SCREEN_H - 72);
 
-  lv_obj_t *k = card(c, 150);
+  lv_obj_t *k = card(c, 196);
   lv_obj_set_pos(label(k, "1. On your phone, join Wi-Fi:", F20, C_DIM), 0, 10);
   lv_obj_set_pos(label(k, hwUploadSsid(), F28, C_WIFI), 0, 36);
-  lv_obj_set_pos(label(k, "2. Open this address:", F20, C_DIM), 0, 80);
-  lv_obj_set_pos(label(k, hwUploadUrl(), F28, C_WIFI), 0, 106);
+  char pw[40];
+  snprintf(pw, sizeof(pw), "Password: %s", hwUploadPass());
+  lv_obj_set_pos(label(k, pw, F20, C_DIM), 0, 78);
+  lv_obj_set_pos(label(k, "2. Open this address:", F20, C_DIM), 0, 118);
+  lv_obj_set_pos(label(k, hwUploadUrl(), F28, C_WIFI), 0, 144);
 
   lv_obj_t *h = card(c, 86);
   lv_obj_t *tip = label(h, "Pick a .txt file to send. It shows up in your Reader list.", F20, C_TEXT);

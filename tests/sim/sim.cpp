@@ -118,6 +118,7 @@ void hwUploadStart() {}
 void hwUploadStop() {}
 bool hwUploadActive() { return true; }
 const char *hwUploadSsid() { return "CWatch-Reader"; }
+const char *hwUploadPass() { return "readbooks"; }
 const char *hwUploadUrl() { return "http://192.168.8.8/"; }
 int hwUploadCount() { return 0; }
 static SpeakState sSpeak = SPEAK_IDLE;
