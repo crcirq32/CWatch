@@ -1574,7 +1574,7 @@ static lv_obj_t *homeTime, *homeStatus, *homeWifi, *homeNew;
 
 static void tickHome() {
   struct tm t;
-  char text[24] = "CWatch";
+  char text[24] = "--:--";  // until the clock is set over Wi-Fi
   if (hwTime(&t)) formatHour(text, sizeof(text), t.tm_hour, t.tm_min);
   setText(homeTime, text);
   int b = hwBattery();
