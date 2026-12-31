@@ -11,6 +11,9 @@ const char *aiModel();
 
 void updateLoop();
 
+void stepsBegin();
+void stepsLoop();
+
 void wifiBegin();
 void wifiLoop();
 void timeSet(time_t utc);

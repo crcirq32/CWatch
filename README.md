@@ -11,11 +11,12 @@ A voice assistant watch on the Waveshare ESP32-S3-Touch-AMOLED-1.8, with a web p
 | Ask AI | Speak or type a question and read the answer, from an open model. Can also send requests to change the watch itself. |
 | Clock | Clock, alarm, timer and stopwatch |
 | Wi-Fi check | Signal, security, channel, router, internet, DNS, login pages and copycat networks, for the network you joined |
+| Steps | The day's step count and distance, from the motion sensor |
 | Settings | Brightness, saturation, black and white, Wi-Fi, Bluetooth, updates |
 | Settings > Developer | Live Wi-Fi signal graph, and a port scanner for devices on your own network, and packet capture to an SD card. The AI can explain scan results. |
 | Remote | Play, pause, skip and volume for a phone or Mac paired over Bluetooth |
 
-Swipe the home screen for the remote. The BOOT button asks a question from anywhere. The screen turns off after a minute; touch it to wake it.
+The home screen is a grid of six round apps on a starfield: Ask AI, Clock, Wi-Fi check, Steps, Settings and Remote. The BOOT button asks a question from anywhere. The screen turns off after a minute; touch it to wake it.
 
 ## What it needs
 

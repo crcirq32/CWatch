@@ -91,6 +91,11 @@ int hwScanTotal() { return 46; }
 bool hwScanAnswered() { return true; }
 int hwScanCount() { return scanFound; }
 bool hwScanItem(int i, OpenPort *o) { if (i >= scanFound) return false; *o = open_[i]; return true; }
+bool hwStepsAvailable() { return true; }
+int hwSteps() { return 5234; }
+int hwStepGoal() { return 8000; }
+void stepsBegin() {}
+void stepsLoop() {}
 static CardState cardIs = CARD_UNREADABLE;
 static int formats = 0;
 static bool capturing = false;
@@ -169,16 +174,17 @@ static bool press(const char *text) {
   tap((a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2);
   return true;
 }
+static lv_obj_t *findClass(lv_obj_t *o, const lv_obj_class_t *cls) {
+  if (lv_obj_check_type(o, cls)) return o;
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
+    if (lv_obj_t *f = findClass(lv_obj_get_child(o, i), cls)) return f;
+  return NULL;
+}
 static void type(const char *text) {
-  for (uint32_t i = 0; i < lv_obj_get_child_count(lv_screen_active()); i++) {
-    lv_obj_t *k = lv_obj_get_child(lv_screen_active(), i);
-    if (!lv_obj_check_type(k, &lv_keyboard_class)) continue;
-    lv_textarea_set_text(lv_keyboard_get_textarea(k), text);
-    lv_obj_send_event(k, LV_EVENT_READY, NULL);
-    run(100);
-    return;
-  }
-  expect(false, "a keyboard is open");
+  lv_obj_t *ta = findClass(lv_screen_active(), &lv_textarea_class);
+  if (!ta) { expect(false, "a textarea is open"); return; }
+  lv_textarea_set_text(ta, text);
+  press("Enter");
 }
 static void back() { tap(42, 38); }
 
@@ -205,15 +211,11 @@ int main() {
 
   uiBegin();
   shot("01-home");
-  swipe(300, 60, 200);
-  shot("02-more");
-  swipe(60, 300, 200);
-  swipe(60, 300, 200);
-  shot("03-more-other-side");
-  swipe(300, 60, 200);
+  tap(276, 236); shot("01b-steps"); back();   // Steps tile
+  tap(276, 364); shot("01c-remote"); back();  // Remote tile
 
   // Ask
-  tap(100, 140);
+  tap(92, 108);
   expect(ask == ASK_LISTENING, "opening Ask starts listening");
   shot("04-ask-listening");
   tap(184, 390);
@@ -234,14 +236,7 @@ int main() {
   shot("08-ask-scrolled");
   tap(66, 394);
   shot("09-ask-keyboard");
-  tap(30, 240); tap(66, 240);
-  tap(340, 240);
-  lv_obj_t *kb = NULL;
-  for (uint32_t i = 0; i < lv_obj_get_child_count(lv_screen_active()); i++)
-    if (lv_obj_check_type(lv_obj_get_child(lv_screen_active(), i), &lv_keyboard_class)) kb = lv_obj_get_child(lv_screen_active(), i);
-  expect(kb != NULL, "keyboard is open");
-  lv_textarea_set_text(lv_keyboard_get_textarea(kb), "What is entropy?");
-  lv_obj_send_event(kb, LV_EVENT_READY, NULL);
+  type("What is entropy?");
   run(100);
   expect(ask == ASK_THINKING && Q == "What is entropy?", "typed question is sent");
   ask = ASK_ERROR; A = "Groq refused the key. Check it with Set up watch."; askVer++;
@@ -258,7 +253,7 @@ int main() {
   back();
 
   // Clock
-  tap(268, 140); shot("13-clock");
+  tap(276, 108); shot("13-clock");
   timeKnown = false; shot("14-clock-unset"); timeKnown = true;
   tap(145, 397); tap(300, 308);
   expect(settings.alarmOn, "alarm switches on");
@@ -277,7 +272,7 @@ int main() {
   tap(100, 312); run(5000); shot("19-timer-paused");
   back(); run(1000);
   expect(!chime, "paused timer does not ring");
-  tap(268, 140); tap(223, 397); tap(100, 312); run(240000);
+  tap(276, 108); tap(223, 397); tap(100, 312); run(240000);
   expect(chime, "timer rings after it resumes");
   shot("20-timer-done");
   tap(184, 346); expect(!chime, "timer stops");
@@ -285,7 +280,7 @@ int main() {
   back();
 
   // Wi-Fi check
-  tap(100, 320); checkSeen = 3; shot("22-check-running");
+  tap(92, 236); checkSeen = 3; shot("22-check-running");
   checkSeen = 8; shot("23-check-done");
   finger = {184, 400}; down = true;
   for (int y = 400; y > 60; y -= 20) { finger.y = y; run(15); }
@@ -293,7 +288,7 @@ int main() {
   back();
 
   // Settings
-  tap(268, 320); shot("25-settings");
+  tap(92, 364); shot("25-settings");
   tap(300, 339); expect(settings.mono, "black and white switches on"); tap(300, 339);
   finger = {20, 400}; down = true;
   for (int y = 400; y > 60; y -= 20) { finger.y = y; run(15); }
@@ -301,12 +296,12 @@ int main() {
   press("Wi-Fi"); shot("27-wifi");
   tap(120, 250); shot("28-password");
   back(); shot("29-wifi-after-back"); back();
-  wifi = WIFI_FAILED; run(200); tap(268, 320);
+  wifi = WIFI_FAILED; run(200); tap(92, 364);
   back(); back();
   wifi = WIFI_JOINED;
   for (int i = 0; i < 3; i++) back();
   upd = UPDATE_READY; shot("29b-home-update");
-  tap(268, 320);
+  tap(92, 364);
   press("Update"); shot("29d-update-ready");
   tap(184, 374); expect(upd == UPDATE_INSTALLING, "Install starts the update"); shot("29e-update-installing");
   upd = UPDATE_FAILED; shot("29f-update-failed"); upd = UPDATE_CURRENT;
@@ -320,7 +315,7 @@ int main() {
   expect(ask == ASK_THINKING && Q.find("23 Telnet") != std::string::npos && Q.find("secure first?") != std::string::npos, "the AI gets the results");
   shot("35-scan-ask");
   ask = ASK_IDLE; run(100); back();
-  tap(268, 320); press("Developer"); press("Port scanner"); press("192.168.1.1"); shot("36-address");
+  tap(92, 364); press("Developer"); press("Port scanner"); press("192.168.1.1"); shot("36-address");
   type("8.8.8.8"); press("Scan"); shot("37-scan-refused");
   expect(scanned == "192.168.1.1", "an outside address is refused");
   back();

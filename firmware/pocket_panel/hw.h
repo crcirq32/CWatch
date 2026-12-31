@@ -74,6 +74,11 @@ bool hwScanAnswered();  // the device replied, even if only to say "closed"
 int hwScanCount();
 bool hwScanItem(int i, OpenPort *out);
 
+// ---- Steps (the Steps app)
+bool hwStepsAvailable();  // false if there is no motion sensor
+int hwSteps();            // today's step count
+int hwStepGoal();
+
 // ---- SD card (Settings > Developer > Packet capture)
 enum CardState { CARD_UNKNOWN, CARD_CHECKING, CARD_READY, CARD_MISSING, CARD_UNREADABLE, CARD_FORMATTING, CARD_FAILED };
 CardState hwCardState();
