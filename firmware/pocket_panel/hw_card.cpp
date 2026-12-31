@@ -109,6 +109,48 @@ static void cardJob(TaskFunction_t task, CardState now) {
 void hwCardCheck() { cardJob(checkTask, CARD_CHECKING); }
 void hwCardFormat() { cardJob(formatTask, CARD_FORMATTING); }
 
+// ---------- Shared hold, so the Reader and the upload server can keep the card
+// mounted while they use it. Reference counted; refused while a capture runs.
+
+static SemaphoreHandle_t sdMx = nullptr;
+static int sdHolds = 0;
+
+bool hwSdHold() {
+  if (!sdMx) sdMx = xSemaphoreCreateMutex();
+  xSemaphoreTake(sdMx, portMAX_DELAY);
+  bool ok = true;
+  if (sdHolds == 0) {
+    if (hwCaptureRunning() || cardBusy.exchange(true)) {
+      xSemaphoreGive(sdMx);
+      return false;
+    }
+    if (mountCard() != ESP_OK) {
+      unmountCard();
+      cardBusy = false;
+      card = CARD_MISSING;
+      xSemaphoreGive(sdMx);
+      return false;
+    }
+    measure();
+    card = CARD_READY;
+  }
+  if (ok) sdHolds++;
+  xSemaphoreGive(sdMx);
+  return ok;
+}
+
+void hwSdRelease() {
+  if (!sdMx) return;
+  xSemaphoreTake(sdMx, portMAX_DELAY);
+  if (sdHolds > 0 && --sdHolds == 0) {
+    unmountCard();
+    cardBusy = false;
+  }
+  xSemaphoreGive(sdMx);
+}
+
+const char *hwSdPath() { return MOUNT; }
+
 // ---------- Capture ----------
 
 struct Record {  // as it appears in a .pcap file

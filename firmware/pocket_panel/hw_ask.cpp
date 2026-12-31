@@ -5,6 +5,7 @@
 #include <ESP_I2S.h>
 #include <Preferences.h>
 #include <atomic>
+#include <esp_heap_caps.h>
 #include <math.h>
 #include <string>
 #include <vector>
@@ -180,10 +181,13 @@ void hwAskNewChat() {
 static I2SClass i2s;
 static std::atomic<bool> chiming{false};
 
+static SemaphoreHandle_t audioMx = nullptr;  // only one thing uses the speaker at a time
+
 static bool soundBegin() {
   static bool ready = false;
   static SemaphoreHandle_t once = xSemaphoreCreateMutex();
   xSemaphoreTake(once, portMAX_DELAY);
+  if (!audioMx) audioMx = xSemaphoreCreateMutex();
   if (!ready) {
     i2s.setPins(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_OUT, PIN_I2S_IN, PIN_I2S_MCLK);
     ready = i2s.begin(I2S_MODE_STD, RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO) && codecBegin();
@@ -195,6 +199,7 @@ static bool soundBegin() {
 
 static void chimeTask(void *) {
   if (soundBegin()) {
+    xSemaphoreTake(audioMx, portMAX_DELAY);
     digitalWrite(PIN_AMP, HIGH);
     static int16_t out[320 * 2];
     float phase = 0;
@@ -209,6 +214,7 @@ static void chimeTask(void *) {
       i2s.write((uint8_t *)out, sizeof(out));
     }
     digitalWrite(PIN_AMP, LOW);
+    xSemaphoreGive(audioMx);
   }
   chiming = false;
   vTaskDelete(NULL);
@@ -547,4 +553,185 @@ void aiForget() {
   hwAskNewChat();
   Lock l;
   loadAi();
+}
+
+// ---------- Read aloud (text to speech) ----------
+// Groq's /audio/speech turns text into a WAV. We ask for 16 kHz so it matches
+// the speaker's I2S and needs no resampling, then play it through the codec.
+// Long text is spoken a sentence-sized piece at a time so it starts quickly and
+// stops promptly.
+
+#define SPEAK_CHUNK 280
+
+static std::atomic<int> speakJob{0};
+static std::atomic<SpeakState> sState{SPEAK_IDLE};
+static std::atomic<int> sPct{0};
+static char sProblem[96];
+static std::string sText;
+
+SpeakState hwSpeakState() { return sState; }
+int hwSpeakProgress() { return sPct; }
+const char *hwSpeakProblem() { return sProblem; }
+
+static std::string jsonString(const std::string &s) {
+  std::string o = "\"";
+  for (char c : s) {
+    if (c == '"' || c == '\\') { o += '\\'; o += c; }
+    else if (c == '\n') o += "\\n";
+    else if ((unsigned char)c < 0x20) { }  // drop other control bytes
+    else o += c;
+  }
+  return o + "\"";
+}
+
+// Split text into pieces of at most SPEAK_CHUNK bytes, breaking at sentence ends
+// or spaces so words stay whole.
+static std::vector<std::string> intoChunks(const std::string &t) {
+  std::vector<std::string> out;
+  size_t i = 0, n = t.size();
+  while (i < n) {
+    size_t end = i + SPEAK_CHUNK;
+    if (end >= n) { out.push_back(t.substr(i)); break; }
+    size_t cut = end;
+    for (size_t j = end; j > i + 40; j--) {
+      char c = t[j];
+      if (c == '.' || c == '!' || c == '?' || c == '\n') { cut = j + 1; break; }
+      if (cut == end && c == ' ') cut = j;
+    }
+    out.push_back(t.substr(i, cut - i));
+    i = cut;
+  }
+  return out;
+}
+
+static bool fetchSpeech(uint32_t mine, const std::string &chunk, uint8_t **out, size_t *outLen) {
+  std::string body = "{\"model\":\"playai-tts\",\"voice\":\"Fritz-PlayAI\",\"input\":" + jsonString(chunk) +
+                     ",\"response_format\":\"wav\",\"sample_rate\":16000}";
+  uint8_t *buf = nullptr;
+  size_t cap = 0, len = 0;
+  bool oom = false;
+  int status = post(mine, GROQ "/audio/speech", "Authorization: Bearer " + ai.key + "\r\nContent-Type: application/json\r\n",
+                    {{(const uint8_t *)body.data(), body.size()}}, [&](int code, const char *d, size_t n) {
+                      if (code != 200 || oom) return;
+                      if (len + n > cap) {
+                        size_t want = (len + n) * 2 + 8192;
+                        uint8_t *bigger = (uint8_t *)heap_caps_realloc(buf, want, MALLOC_CAP_SPIRAM);
+                        if (!bigger) { oom = true; return; }
+                        buf = bigger;
+                        cap = want;
+                      }
+                      memcpy(buf + len, d, n);
+                      len += n;
+                    });
+  if (status == -1 || oom) { free(buf); return false; }
+  if (status != 200 || !buf || len < 64) {
+    std::string b((char *)(buf ? buf : (uint8_t *)""), buf ? min(len, (size_t)200) : 0);
+    snprintf(sProblem, sizeof(sProblem), "%s", explain(status == 200 ? 500 : status, b, "Groq").c_str());
+    free(buf);
+    return false;
+  }
+  *out = buf;
+  *outLen = len;
+  return true;
+}
+
+// Find the fmt and data chunks in a WAV and play the samples, resampling to the
+// 16 kHz stereo the I2S runs at. Mono is sent to both channels.
+static void playWav(uint32_t mine, const uint8_t *buf, size_t len) {
+  if (len < 44 || memcmp(buf, "RIFF", 4) != 0) return;
+  uint32_t rate = 16000;
+  uint16_t channels = 1, bits = 16;
+  size_t dataAt = 0, dataLen = 0;
+  size_t at = 12;
+  while (at + 8 <= len) {
+    uint32_t sz = buf[at + 4] | buf[at + 5] << 8 | buf[at + 6] << 16 | (uint32_t)buf[at + 7] << 24;
+    if (memcmp(buf + at, "fmt ", 4) == 0 && at + 24 <= len) {
+      channels = buf[at + 10] | buf[at + 11] << 8;
+      rate = buf[at + 12] | buf[at + 13] << 8 | buf[at + 14] << 16 | (uint32_t)buf[at + 15] << 24;
+      bits = buf[at + 22] | buf[at + 23] << 8;
+    } else if (memcmp(buf + at, "data", 4) == 0) {
+      dataAt = at + 8;
+      dataLen = min((size_t)sz, len - dataAt);
+      break;
+    }
+    at += 8 + sz + (sz & 1);
+  }
+  if (!dataAt || bits != 16 || channels < 1 || channels > 2 || rate < 4000) return;
+  const int16_t *pcm = (const int16_t *)(buf + dataAt);
+  size_t frames = dataLen / 2 / channels;
+  double step = (double)rate / RATE, pos = 0;
+  static int16_t block[256 * 2];
+  digitalWrite(PIN_AMP, HIGH);
+  while (mine == speakJob) {
+    int filled = 0;
+    for (; filled < 256; filled++) {
+      size_t idx = (size_t)pos;
+      if (idx >= frames) break;
+      int16_t s = channels == 2 ? pcm[idx * 2] : pcm[idx];
+      block[filled * 2] = block[filled * 2 + 1] = s;
+      pos += step;
+    }
+    if (filled == 0) break;
+    i2s.write((uint8_t *)block, filled * 4);
+  }
+  digitalWrite(PIN_AMP, LOW);
+}
+
+static void speakTask(void *) {
+  uint32_t mine = speakJob;
+  if (!soundBegin()) {
+    snprintf(sProblem, sizeof(sProblem), "The speaker didn't start.");
+    if (mine == speakJob) sState = SPEAK_ERROR;
+    vTaskDelete(NULL);
+    return;
+  }
+  std::vector<std::string> chunks = intoChunks(sText);
+  int total = chunks.size();
+  for (int i = 0; i < total && mine == speakJob; i++) {
+    sState = SPEAK_FETCHING;
+    uint8_t *wav = nullptr;
+    size_t wl = 0;
+    if (!fetchSpeech(mine, chunks[i], &wav, &wl)) {
+      if (mine == speakJob) sState = SPEAK_ERROR;
+      vTaskDelete(NULL);
+      return;
+    }
+    if (mine != speakJob) { free(wav); break; }
+    sState = SPEAK_PLAYING;
+    xSemaphoreTake(audioMx, portMAX_DELAY);
+    playWav(mine, wav, wl);
+    xSemaphoreGive(audioMx);
+    free(wav);
+    sPct = (i + 1) * 100 / total;
+  }
+  if (mine == speakJob) sState = SPEAK_IDLE;
+  vTaskDelete(NULL);
+}
+
+void hwSpeak(const char *text) {
+  if (!text || !text[0]) return;
+  if (!hwAskHasKey()) {
+    snprintf(sProblem, sizeof(sProblem), "Set up the watch with a key first.");
+    sState = SPEAK_ERROR;
+    return;
+  }
+  if (hwAskState() == ASK_LISTENING || hwAskState() == ASK_HEARING) {
+    snprintf(sProblem, sizeof(sProblem), "Finish the question first.");
+    sState = SPEAK_ERROR;
+    return;
+  }
+  speakJob++;  // abandon any run in progress
+  sText = text;
+  sPct = 0;
+  sProblem[0] = 0;
+  sState = SPEAK_FETCHING;
+  if (xTaskCreatePinnedToCore(speakTask, "speak", 8192, NULL, 1, NULL, 0) != pdPASS) {
+    snprintf(sProblem, sizeof(sProblem), "Not enough memory to read aloud.");
+    sState = SPEAK_ERROR;
+  }
+}
+
+void hwSpeakStop() {
+  speakJob++;
+  sState = SPEAK_IDLE;
 }
