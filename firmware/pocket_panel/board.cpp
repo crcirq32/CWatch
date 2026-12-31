@@ -174,3 +174,10 @@ bool codecBegin() {
     if (!i2cWrite(ADDR_CODEC, s[0], s[1])) return false;
   return true;
 }
+
+// Speaker volume, 0 to 100, written to the codec's DAC volume register.
+void codecVolume(int percent) {
+  if (percent < 0) percent = 0;
+  if (percent > 100) percent = 100;
+  i2cWrite(ADDR_CODEC, 0x32, (uint8_t)(percent * 255 / 100));
+}

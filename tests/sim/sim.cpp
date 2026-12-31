@@ -21,6 +21,7 @@ static std::string Q, A, joinedWith;
 
 void hwSaveSettings() { saves++; }
 void hwApplyDisplay() {}
+void hwSetVolume(int) {}
 bool hwTime(struct tm *t) { *t = fake; return timeKnown; }
 int hwBattery() { return battery; }
 bool hwCharging() { return true; }
@@ -246,6 +247,15 @@ static void type(const char *text) {
 }
 static void back() { tap(42, 38); }
 // Taps a home tile by its label; the round button sits just above the text.
+static void tapSwitch(const char *name) {  // taps a switch at the right of its label
+  lv_obj_t *l = findText(lv_screen_active(), name);
+  if (!l) { expect(false, name); return; }
+  lv_obj_scroll_to_view_recursive(l, LV_ANIM_OFF);
+  run(50);
+  lv_area_t a;
+  lv_obj_get_coords(l, &a);
+  tap(300, (a.y1 + a.y2) / 2);
+}
 static void tapTile(const char *name) {
   lv_obj_t *l = findText(lv_screen_active(), name);
   if (!l) { expect(false, name); return; }
@@ -368,7 +378,7 @@ int main() {
 
   // Settings
   tap(92, 364); shot("25-settings");
-  tap(300, 339); expect(settings.mono, "black and white switches on"); tap(300, 339);
+  tapSwitch("Black and white"); expect(settings.mono, "black and white switches on"); tapSwitch("Black and white");
   finger = {20, 400}; down = true;
   for (int y = 400; y > 60; y -= 20) { finger.y = y; run(15); }
   down = false; run(800); shot("26-settings-scrolled");

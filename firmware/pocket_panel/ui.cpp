@@ -910,7 +910,7 @@ static void openCheck(lv_event_t *e) {
 
 // ---------- Settings ----------
 
-static lv_obj_t *setBright, *setSat, *setWifi, *setBt, *setUpdate, *setInfo, *satSlider;
+static lv_obj_t *setBright, *setSat, *setVol, *setWifi, *setBt, *setUpdate, *setInfo, *satSlider;
 
 static void openSettings(lv_event_t *e);
 static void openBluetooth(lv_event_t *e);
@@ -977,6 +977,8 @@ static void tickSettings() {
   char text[96];
   snprintf(text, sizeof(text), "%d%%", settings.brightness);
   setText(setBright, text);
+  snprintf(text, sizeof(text), "%d%%", settings.volume);
+  setText(setVol, text);
   if (settings.mono) snprintf(text, sizeof(text), "Off");
   else snprintf(text, sizeof(text), "%d%%", settings.saturation);
   setText(setSat, text);
@@ -1010,6 +1012,12 @@ static void onSat(lv_event_t *e) {
   }
 }
 
+static void onVol(lv_event_t *e) {
+  hwSetVolume(lv_slider_get_value((lv_obj_t *)lv_event_get_target(e)));
+  if (lv_event_get_code(e) == LV_EVENT_RELEASED) hwSaveSettings();
+  tickSettings();
+}
+
 static void onMono(lv_event_t *e) {
   settings.mono = lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED);
   if (settings.mono) lv_obj_add_state(satSlider, LV_STATE_DISABLED);
@@ -1025,6 +1033,7 @@ static void openSettings(lv_event_t *e) {
   lv_obj_t *c = column(s, 72, SCREEN_H - 72);
   slider(c, "Brightness", 10, 100, settings.brightness, onBright, &setBright);
   satSlider = slider(c, "Saturation", 0, 200, settings.saturation, onSat, &setSat);
+  slider(c, "Volume", 0, 100, settings.volume, onVol, &setVol);
   if (settings.mono) lv_obj_add_state(satSlider, LV_STATE_DISABLED);
   switchRow(c, "Black and white", settings.mono, onMono);
   setWifi = linkRow(c, "Wi-Fi", openWifi);

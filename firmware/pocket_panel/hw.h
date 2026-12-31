@@ -16,10 +16,12 @@ struct Settings {
   bool alarmOn = false;
   int alarmHour = 7;      // 0 to 23
   int alarmMinute = 0;
+  int volume = 90;        // speaker volume, 0 to 100
 };
 extern Settings settings;
 void hwSaveSettings();
 void hwApplyDisplay();  // brightness, saturation and black and white
+void hwSetVolume(int v);  // speaker volume, 0 to 100
 
 // ---- Time, battery, sound
 bool hwTime(struct tm *out);  // false until the time is known
