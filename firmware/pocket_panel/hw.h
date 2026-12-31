@@ -130,6 +130,34 @@ void hwUpdateInstall();
 // ---- Phone mirror (Settings > Developer)
 const char *hwMirrorUrl();  // http://<ip>/ , or "" until Wi-Fi is joined
 
+// ---- Reader (the Reader app): reads .txt files from the SD card
+int hwReaderEnter();                        // hold the card and scan; file count, or -1 if no card
+void hwReaderLeave();                        // free the open book and let the card go
+int hwReaderCount();
+bool hwReaderName(int i, char *out, int n);
+long hwReaderBytes(int i);
+bool hwReaderLoad(int i);                     // read file i into memory
+void hwReaderUnload();                        // free it, back to the list
+const char *hwReaderText();                   // the open book, or ""
+const char *hwReaderTitle();                  // its file name, or ""
+const char *hwReaderProblem();                // why there is nothing to read, or ""
+
+// ---- Upload server: a Wi-Fi hotspot at 192.168.8.8 for sending .txt files over
+void hwUploadStart();
+void hwUploadStop();
+bool hwUploadActive();
+const char *hwUploadSsid();   // the hotspot name to join
+const char *hwUploadUrl();    // http://192.168.8.8/
+int hwUploadCount();          // files received since it was switched on
+
+// ---- Read aloud (text to speech, through the speaker)
+enum SpeakState { SPEAK_IDLE, SPEAK_FETCHING, SPEAK_PLAYING, SPEAK_ERROR };
+void hwSpeak(const char *text);
+void hwSpeakStop();
+SpeakState hwSpeakState();
+int hwSpeakProgress();        // percent through the text
+const char *hwSpeakProblem();
+
 // ---- Bluetooth media remote
 enum RemoteKey { KEY_NEXT = 1, KEY_PREVIOUS = 2, KEY_PLAY = 4, KEY_LOUDER = 8, KEY_QUIETER = 16 };
 void hwBluetooth(bool on);

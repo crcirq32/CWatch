@@ -97,6 +97,35 @@ int hwStepGoal() { return 8000; }
 void stepsBegin() {}
 void stepsLoop() {}
 const char *hwMirrorUrl() { return "http://192.168.1.42/"; }
+// Reader (pretend books on the card)
+static const char *bookNames[] = {"Welcome.txt", "The Odyssey.txt", "Notes.txt"};
+static const char *bookBody =
+    "Sing to me of the man, Muse, the man of twists and turns driven time and "
+    "again off course.\n\nThis sample book is shown in the simulator so the "
+    "reader screen can be drawn and checked.";
+static int sBook = -1;
+int hwReaderEnter() { return 3; }
+void hwReaderLeave() {}
+int hwReaderCount() { return 3; }
+bool hwReaderName(int i, char *o, int n) { if (i < 0 || i > 2) return false; snprintf(o, n, "%s", bookNames[i]); return true; }
+long hwReaderBytes(int i) { return (long)(i + 1) * 12 * 1024; }
+bool hwReaderLoad(int i) { sBook = i; return true; }
+void hwReaderUnload() { sBook = -1; }
+const char *hwReaderText() { return bookBody; }
+const char *hwReaderTitle() { return sBook >= 0 ? bookNames[sBook] : ""; }
+const char *hwReaderProblem() { return "No .txt files yet. Tap Upload to add some."; }
+void hwUploadStart() {}
+void hwUploadStop() {}
+bool hwUploadActive() { return true; }
+const char *hwUploadSsid() { return "CWatch-Reader"; }
+const char *hwUploadUrl() { return "http://192.168.8.8/"; }
+int hwUploadCount() { return 0; }
+static SpeakState sSpeak = SPEAK_IDLE;
+void hwSpeak(const char *) { sSpeak = SPEAK_PLAYING; }
+void hwSpeakStop() { sSpeak = SPEAK_IDLE; }
+SpeakState hwSpeakState() { return sSpeak; }
+int hwSpeakProgress() { return 42; }
+const char *hwSpeakProblem() { return ""; }
 static CardState cardIs = CARD_UNREADABLE;
 static int formats = 0;
 static bool capturing = false;
@@ -188,6 +217,16 @@ static void type(const char *text) {
   press("Enter");
 }
 static void back() { tap(42, 38); }
+// Taps a home tile by its label; the round button sits just above the text.
+static void tapTile(const char *name) {
+  lv_obj_t *l = findText(lv_screen_active(), name);
+  if (!l) { expect(false, name); return; }
+  lv_obj_scroll_to_view_recursive(l, LV_ANIM_OFF);
+  run(50);
+  lv_area_t a;
+  lv_obj_get_coords(l, &a);
+  tap((a.x1 + a.x2) / 2, a.y1 - 54);
+}
 
 int main() {
   lv_init();
@@ -214,6 +253,12 @@ int main() {
   shot("01-home");
   tap(276, 236); shot("01b-steps"); back();   // Steps tile
   tap(276, 364); shot("01c-remote"); back();  // Remote tile
+  tapTile("Reader"); shot("41-reader");       // scrolls down to the 7th tile
+  press("The Odyssey.txt"); shot("42-book");
+  press("Read aloud"); shot("43-reading");
+  back();                                      // leave the book, back to the list
+  press("Upload files"); shot("44-upload");
+  back(); back();                              // stop the hotspot, then home
 
   // Ask
   tap(92, 108);

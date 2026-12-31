@@ -162,9 +162,21 @@ def remote(d, n):
     d.rounded_rectangle([n*0.43, n*0.56, n*0.57, n*0.64], radius=n*0.03, fill=0)
     d.rounded_rectangle([n*0.43, n*0.70, n*0.57, n*0.78], radius=n*0.03, fill=0)
 
+def book(d, n):
+    # an open book: two pages meeting at a centre spine
+    d.polygon([(n*0.5, n*0.26), (n*0.16, n*0.34), (n*0.16, n*0.76), (n*0.5, n*0.70)], fill=255)
+    d.polygon([(n*0.5, n*0.26), (n*0.84, n*0.34), (n*0.84, n*0.76), (n*0.5, n*0.70)], fill=255)
+    # spine gap and page lines, cut back out in black
+    d.line([(n*0.5, n*0.28), (n*0.5, n*0.70)], fill=0, width=int(n*0.03))
+    for i in range(3):
+        y = n*(0.40 + i*0.09)
+        d.line([(n*0.24, y), (n*0.44, y - n*0.015)], fill=0, width=int(n*0.025))
+        d.line([(n*0.56, y - n*0.015), (n*0.76, y)], fill=0, width=int(n*0.025))
+
 icon("icon_ask", mic)
 icon("icon_clock", clock)
 icon("icon_wifi", shield)
 icon("icon_settings", gear)
 icon("icon_steps", steps)
 icon("icon_remote", remote)
+icon("icon_reader", book)

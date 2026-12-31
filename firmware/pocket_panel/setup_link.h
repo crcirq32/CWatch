@@ -19,6 +19,15 @@ void mirrorCapture(int x, int y, int w, int h, const uint16_t *px);
 bool mirrorTouchState(int16_t *x, int16_t *y, bool *down);
 bool mirrorAwake();
 
+// SD card kept mounted while something is using it (hw_card.cpp).
+bool hwSdHold();
+void hwSdRelease();
+const char *hwSdPath();
+
+// Upload routes, handled by hw_reader.cpp and called from the web server.
+#include <WiFiClient.h>
+bool uploadHandle(WiFiClient &c, const char *reqHead);
+
 void wifiBegin();
 void wifiLoop();
 void timeSet(time_t utc);

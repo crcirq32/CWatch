@@ -13,6 +13,7 @@ A voice assistant watch on the Waveshare ESP32-S3-Touch-AMOLED-1.8, with a web p
 | Wi-Fi check | Signal, security, channel, router, internet, DNS, login pages and copycat networks, for the network you joined |
 | Steps | The day's step count and distance, from the motion sensor |
 | Phone mirror | View and control the watch from a phone on the same Wi-Fi (Settings → Developer) |
+| Reader | Reads .txt files from the SD card and can read them aloud; upload files over a 192.168.8.8 hotspot |
 | Settings | Brightness, saturation, black and white, Wi-Fi, Bluetooth, updates |
 | Settings > Developer | Live Wi-Fi signal graph, and a port scanner for devices on your own network, and packet capture to an SD card. The AI can explain scan results. |
 | Remote | Play, pause, skip and volume for a phone or Mac paired over Bluetooth |

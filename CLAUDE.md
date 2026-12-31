@@ -6,7 +6,7 @@ Firmware for a Waveshare ESP32-S3-Touch-AMOLED-1.8 used as a watch, plus the web
 
 - `firmware/pocket_panel/ui.cpp`: every screen (LVGL 9.4, 368 x 448, rounded corners: keep 24 px clear at the sides)
 - `firmware/pocket_panel/hw.h`: everything the screens may ask of the hardware. Screens include only this and LVGL.
-- `hw_ask.cpp` microphone and AI (open models on Groq), `hw_wifi.cpp` Wi-Fi, time and Wi-Fi check, `hw_bluetooth.cpp` media remote, `hw_scan.cpp` port scanner, `hw_steps.cpp` step counter, `hw_mirror.cpp` phone mirror (screen stream + taps over the local Wi-Fi), `hw_card.cpp` SD card and packet capture, `hw_update.cpp` updates over Wi-Fi, `web.cpp` HTTPS, `board.cpp` chips
+- `hw_ask.cpp` microphone and AI (open models on Groq), `hw_wifi.cpp` Wi-Fi, time and Wi-Fi check, `hw_bluetooth.cpp` media remote, `hw_scan.cpp` port scanner, `hw_steps.cpp` step counter, `hw_mirror.cpp` the watch's web server (phone mirror; also serves the Reader upload pages), `hw_reader.cpp` Reader app (reads .txt from the SD card, read-aloud, and the 192.168.8.8 upload hotspot), `hw_card.cpp` SD card and packet capture, `hw_update.cpp` updates over Wi-Fi, `web.cpp` HTTPS, `board.cpp` chips
 - `tests/sim/sim.cpp`: runs the real screens on a computer with pretend hardware, checks behaviour and saves pictures
 - `web/index.html`: flasher, backup and setup page, one file with no build step
 - `tools/make_art.py`: draws the galactic home background (`bg_home.c`) and the round home icons (`icon_*.c`) as LVGL images. Re-run it (needs Pillow) and commit the generated `.c` files if you change the art.

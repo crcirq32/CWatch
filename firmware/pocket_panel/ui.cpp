@@ -17,6 +17,7 @@ LV_IMAGE_DECLARE(icon_wifi);
 LV_IMAGE_DECLARE(icon_settings);
 LV_IMAGE_DECLARE(icon_steps);
 LV_IMAGE_DECLARE(icon_remote);
+LV_IMAGE_DECLARE(icon_reader);
 
 #define ICON_MIC "\xEF\x84\xB0"
 #define ICON_CLOCK "\xEF\x80\x97"
@@ -156,6 +157,9 @@ static lv_obj_t *newScreen(void (*tick)()) {
 }
 
 static void openHome(lv_event_t *e);
+static void openReader(lv_event_t *e);
+static void openBook(lv_event_t *e);
+static void openUpload(lv_event_t *e);
 
 static lv_obj_t *appScreen(const char *title, void (*tick)(), lv_event_cb_t back = openHome) {
   lv_obj_t *s = newScreen(tick);
@@ -1650,10 +1654,153 @@ static lv_obj_t *tile(lv_obj_t *page, int i, const char *name, const lv_image_ds
   return b;
 }
 
+// ---------- Reader ----------
+
+static lv_obj_t *readBtn, *readStatus, *upCount;
+
+static void leaveReader(lv_event_t *e) {
+  hwSpeakStop();
+  hwUploadStop();
+  hwReaderLeave();
+  openHome(e);
+}
+
+static void leaveBook(lv_event_t *e) {
+  hwSpeakStop();
+  openReader(e);  // back to the list; the card stays mounted
+}
+
+static void stopUpload(lv_event_t *e) {
+  hwUploadStop();
+  openReader(e);
+}
+
+static void tickBook() {
+  SpeakState s = hwSpeakState();
+  lv_obj_t *lbl = lv_obj_get_child(readBtn, 0);
+  if (s == SPEAK_FETCHING) {
+    setText(lbl, "Stop");
+    setText(readStatus, "Preparing...");
+  } else if (s == SPEAK_PLAYING) {
+    setText(lbl, "Stop");
+    char b[24];
+    snprintf(b, sizeof(b), "Reading %d%%", hwSpeakProgress());
+    setText(readStatus, b);
+  } else if (s == SPEAK_ERROR) {
+    setText(lbl, "Read aloud");
+    setText(readStatus, hwSpeakProblem());
+  } else {
+    setText(lbl, "Read aloud");
+    setText(readStatus, "");
+  }
+}
+
+static void onReadAloud(lv_event_t *e) {
+  (void)e;
+  SpeakState s = hwSpeakState();
+  if (s == SPEAK_FETCHING || s == SPEAK_PLAYING) hwSpeakStop();
+  else hwSpeak(hwReaderText());
+  tickBook();
+}
+
+static void openBook(lv_event_t *e) {
+  int i = (int)(intptr_t)lv_event_get_user_data(e);
+  if (!hwReaderLoad(i)) {
+    openReader(e);
+    return;
+  }
+  lv_obj_t *s = appScreen("Reader", tickBook, leaveBook);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72 - 76);  // space for the control bar
+  lv_obj_t *t = label(c, hwReaderText(), F20, C_TEXT);
+  lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(t, SCREEN_W - 48);
+
+  readStatus = label(s, "", F20, C_DIM);
+  lv_obj_align(readStatus, LV_ALIGN_BOTTOM_MID, 0, -76);
+  readBtn = textButton(s, 200, 54, C_ASK, 0x000000, "Read aloud", onReadAloud);
+  lv_obj_align(readBtn, LV_ALIGN_BOTTOM_MID, 0, -14);
+  tickBook();
+}
+
+static void tickUpload() {
+  if (!upCount) return;
+  char b[36];
+  int n = hwUploadCount();
+  snprintf(b, sizeof(b), "%d file%s received", n, n == 1 ? "" : "s");
+  setText(upCount, b);
+}
+
+static void openUpload(lv_event_t *e) {
+  (void)e;
+  hwUploadStart();
+  lv_obj_t *s = appScreen("Upload", tickUpload, stopUpload);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+
+  lv_obj_t *k = card(c, 150);
+  lv_obj_set_pos(label(k, "1. On your phone, join Wi-Fi:", F20, C_DIM), 0, 10);
+  lv_obj_set_pos(label(k, hwUploadSsid(), F28, C_WIFI), 0, 36);
+  lv_obj_set_pos(label(k, "2. Open this address:", F20, C_DIM), 0, 80);
+  lv_obj_set_pos(label(k, hwUploadUrl(), F28, C_WIFI), 0, 106);
+
+  lv_obj_t *h = card(c, 86);
+  lv_obj_t *tip = label(h, "Pick a .txt file to send. It shows up in your Reader list.", F20, C_TEXT);
+  lv_label_set_long_mode(tip, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(tip, SCREEN_W - 48 - 36);
+  lv_obj_set_pos(tip, 0, 12);
+
+  upCount = label(c, "", F20, C_DIM);
+  textButton(c, SCREEN_W - 48, 54, C_BAD, 0xFFFFFF, "Turn off hotspot", stopUpload);
+  tickUpload();
+}
+
+static void openReader(lv_event_t *e) {
+  (void)e;
+  int n = hwReaderEnter();
+  upCount = nullptr;
+  readBtn = nullptr;
+  lv_obj_t *s = appScreen("Reader", nullptr, leaveReader);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+
+  if (n < 0) {  // no card at all
+    lv_obj_t *msg = label(c, hwReaderProblem(), F20, C_DIM);
+    lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(msg, SCREEN_W - 48);
+    return;
+  }
+
+  textButton(c, SCREEN_W - 48, 54, C_WIFI, 0x000000, "Upload files", openUpload);
+
+  if (n == 0) {
+    lv_obj_t *msg = label(c, hwReaderProblem(), F20, C_DIM);
+    lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(msg, SCREEN_W - 48);
+    return;
+  }
+  for (int i = 0; i < n; i++) {
+    char nm[40];
+    hwReaderName(i, nm, sizeof(nm));
+    lv_obj_t *row = button(c, SCREEN_W - 48, 60, C_CARD, openBook, (void *)(intptr_t)i);
+    lv_obj_set_style_radius(row, 16, 0);
+    lv_obj_t *nmL = label(row, nm, F20, C_TEXT);
+    lv_label_set_long_mode(nmL, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(nmL, SCREEN_W - 48 - 100);
+    lv_obj_align(nmL, LV_ALIGN_LEFT_MID, 14, 0);
+    char sz[16];
+    snprintf(sz, sizeof(sz), "%ld KB", hwReaderBytes(i) / 1024);
+    lv_obj_align(label(row, sz, F20, C_DIM), LV_ALIGN_RIGHT_MID, -14, 0);
+  }
+}
+
 static void openHome(lv_event_t *e) {
   (void)e;
   nextDim = 0;  // home shows the starfield at full brightness
   lv_obj_t *s = newScreen(tickHome);
+  // The grid scrolls so more apps than fit on one screen can be reached; the
+  // starfield (the screen background) and the status bar stay put.
+  lv_obj_add_flag(s, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(s, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(s, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_set_style_pad_bottom(s, 40, 0);
 
   tile(s, 0, "Ask AI", &icon_ask, C_ASK, openAsk, (void *)1);
   tile(s, 1, "Clock", &icon_clock, C_CLOCK, openClockAt, (void *)0);
@@ -1661,6 +1808,7 @@ static void openHome(lv_event_t *e) {
   tile(s, 3, "Steps", &icon_steps, 0xB45CF0, openSteps, NULL);
   lv_obj_t *set = tile(s, 4, "Settings", &icon_settings, C_SET, openSettings, NULL);
   tile(s, 5, "Remote", &icon_remote, 0xFF7AB0, openRemote, NULL);
+  tile(s, 6, "Reader", &icon_reader, 0x2DD4BF, openReader, NULL);
 
   homeNew = box(s, 0, 0, 18, 18);  // a dot on Settings when an update is ready
   lv_obj_set_style_radius(homeNew, LV_RADIUS_CIRCLE, 0);
@@ -1674,6 +1822,11 @@ static void openHome(lv_event_t *e) {
   lv_obj_align(homeStatus, LV_ALIGN_TOP_RIGHT, -20, 23);
   homeWifi = label(s, ICON_WIFI, &font_icons_small, C_TEXT);
   lv_obj_align(homeWifi, LV_ALIGN_TOP_RIGHT, -82, 18);
+  // Keep the clock, signal and update dot still while the grid scrolls.
+  lv_obj_add_flag(homeTime, LV_OBJ_FLAG_FLOATING);
+  lv_obj_add_flag(homeStatus, LV_OBJ_FLAG_FLOATING);
+  lv_obj_add_flag(homeWifi, LV_OBJ_FLAG_FLOATING);
+  lv_obj_add_flag(homeNew, LV_OBJ_FLAG_FLOATING);
   tickHome();
 }
 

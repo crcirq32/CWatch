@@ -174,26 +174,23 @@ static void handleFrame(WiFiClient &c, uint32_t since) {
 }
 
 static void handle(WiFiClient &c) {
-  // Read the request head, and for a POST its (small) body, with a deadline.
+  // Read just the request head, one byte at a time so an upload's body is left
+  // on the socket for uploadHandle() to stream to the card.
   String req;
   uint32_t t = millis();
-  while (c.connected() && millis() - t < 2000) {
-    while (c.available()) {
+  while (c.connected() && millis() - t < 2000 && req.length() < 1800) {
+    if (c.available()) {
       req += (char)c.read();
-      if (req.length() > 1800) break;
+      if (req.endsWith("\r\n\r\n")) break;
+    } else {
+      delay(2);
     }
-    int head = req.indexOf("\r\n\r\n");
-    if (head >= 0) {
-      if (!req.startsWith("POST")) break;  // GET has no body
-      int cl = 0, p = req.indexOf("Content-Length:");
-      if (p >= 0) cl = atoi(req.c_str() + p + 15);
-      if ((int)req.length() >= head + 4 + cl) break;  // body is all here
-    }
-    if (req.length() > 1800) break;
-    delay(2);
   }
   lastSeen = millis();
   bool post = req.startsWith("POST");
+
+  // The Reader's upload pages are served here too.
+  if (uploadHandle(c, req.c_str())) return;
 
   if (req.startsWith("GET / ")) {
     sendHeader(c, "200 OK", "text/html; charset=utf-8", sizeof(PAGE) - 1, nullptr);
@@ -211,10 +208,18 @@ static void handle(WiFiClient &c) {
     sendHeader(c, "200 OK", "application/json", n, nullptr);
     writeAll(c, (const uint8_t *)body, n);
   } else if (post && req.startsWith("POST /touch")) {
-    int b = req.indexOf("\r\n\r\n");
-    if (b >= 0) {
+    char body[32] = {0};  // the body is "x,y,d"
+    int p = req.indexOf("Content-Length:");
+    int cl = p >= 0 ? atoi(req.c_str() + p + 15) : 0;
+    if (cl > 0 && cl < (int)sizeof(body)) {
+      uint32_t t2 = millis();
+      int got = 0;
+      while (got < cl && millis() - t2 < 1000) {
+        if (c.available()) body[got++] = c.read();
+        else delay(2);
+      }
       int x = 0, y = 0, d = 0;
-      if (sscanf(req.c_str() + b + 4, "%d,%d,%d", &x, &y, &d) == 3) {
+      if (sscanf(body, "%d,%d,%d", &x, &y, &d) == 3) {
         rtX = constrain(x, 0, SCREEN_W - 1);
         rtY = constrain(y, 0, SCREEN_H - 1);
         rtDown = d != 0;
