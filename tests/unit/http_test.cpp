@@ -22,16 +22,16 @@ int main() {
     assert(run("HTTP/1.1 204 None\r\nContent-Length: 0\r\n\r\n", step, d).empty() && d.finished);
   }
   for (size_t step = 1; step < 60; step++) {
-    ClaudeStream c;  // the "JSON" here is type|text|tool|stop|error
-    c.parse = [](const std::string &j, ClaudeEvent *e) {
-      std::string *f[] = {&e->type, &e->text, &e->toolJson, &e->stop, &e->error};
+    ChatStream c;  // the "JSON" here is text|tool|stop|error
+    c.parse = [](const std::string &j, ChatEvent *e) {
+      std::string *f[] = {&e->text, &e->toolJson, &e->stop, &e->error};
       int i = 0;
       for (char ch : j) ch == '|' ? (void)i++ : (void)(*f[i] += ch);
       return true;
     };
-    std::string raw = "event: x\ndata:d|Hel|||\n\ndata:d|lo|||\ndata:d||{\"a||\ndata:d||\":1}||\ndata:m|||tool_use|\n";
+    std::string raw = "event: x\ndata:Hel|||\n\ndata:lo|||\ndata:|{\"a||\ndata:|\":1}||\ndata:||tool_calls|\n";
     for (size_t i = 0; i < raw.size(); i += step) c.feed(raw.data() + i, std::min(step, raw.size() - i));
-    assert(c.text == "Hello" && c.toolJson == "{\"a\":1}" && c.stop == "tool_use");
+    assert(c.text == "Hello" && c.toolJson == "{\"a\":1}" && c.stop == "tool_calls");
   }
   Url u;
   assert(parseUrl("http://192.168.1.20:11434/v1/chat", &u) && !u.secure && u.host == "192.168.1.20" && u.port == 11434 && u.path == "/v1/chat");

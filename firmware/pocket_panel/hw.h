@@ -74,6 +74,29 @@ bool hwScanAnswered();  // the device replied, even if only to say "closed"
 int hwScanCount();
 bool hwScanItem(int i, OpenPort *out);
 
+// ---- SD card (Settings > Developer > Packet capture)
+enum CardState { CARD_UNKNOWN, CARD_CHECKING, CARD_READY, CARD_MISSING, CARD_UNREADABLE, CARD_FORMATTING, CARD_FAILED };
+CardState hwCardState();
+int hwCardSizeMb();
+int hwCardFreeMb();
+void hwCardCheck();
+void hwCardFormat();  // erases the card. Call only after the person confirms.
+
+// ---- Packet capture
+enum CaptureKind {
+  CAPTURE_WATCH,    // complete packets to and from this watch
+  CAPTURE_NETWORK,  // the joined access point's radio traffic, addresses only
+};
+const char *hwCaptureStart(CaptureKind kind);  // a problem to show, or null
+void hwCaptureStop();
+bool hwCaptureRunning();
+int hwCapturePackets();
+int hwCaptureMissed();
+int hwCaptureKb();
+int hwCaptureSeconds();
+const char *hwCaptureFile();
+const char *hwCaptureProblem();  // why it stopped by itself, or null
+
 // ---- Ask
 enum AskState { ASK_IDLE, ASK_LISTENING, ASK_HEARING, ASK_THINKING, ASK_ANSWERING, ASK_DONE, ASK_ERROR, ASK_CONFIRM };
 // ASK_CONFIRM: the answer text is a feature request waiting for a yes or no.

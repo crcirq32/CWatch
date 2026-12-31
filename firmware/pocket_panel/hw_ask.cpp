@@ -1,4 +1,5 @@
 // The Ask app: records a question, turns it into text, and streams the answer.
+// Both steps use open models hosted by Groq, with one free key.
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESP_I2S.h>
@@ -22,39 +23,45 @@ static const char *INSTRUCTIONS =
     "words. Write plain text for a screen about 30 characters wide: short paragraphs, no Markdown, no tables, no LaTeX. "
     "Write maths with Unicode, such as x\u00B2, \u221A2, \u03C0, \u2264, \u222B.";
 
-// Offered to Claude only once a Claude Code task is set up to receive requests.
+// Offered to the model only once a Claude Code task is set up to receive requests.
 static const char *REQUEST_TOOL =
-    "{\"name\":\"request_feature\",\"description\":\"Prepare a change to this watch's own software, such as a new app, "
-    "screen, setting or fix. Use it whenever the person asks to add, change, remove or fix something about the watch itself. "
-    "The watch then shows the request and asks the person to approve it, and an approved request goes to Claude Code, which "
-    "edits the watch's source code. Do not use it for ordinary questions. If the wish is too vague to build, ask one short "
-    "question first instead of calling it.\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"request\":{\"type\":"
-    "\"string\",\"description\":\"The request in plain, complete sentences: what to build or change, where it appears, and "
-    "how it behaves. Keep the person's meaning and add nothing they did not ask for. At most 120 words.\"}},\"required\":"
-    "[\"request\"]}}";
+    "{\"type\":\"function\",\"function\":{\"name\":\"request_feature\",\"description\":\"Prepare a change to this watch's own "
+    "software, such as a new app, screen, setting or fix. Use it only when the person asks to add, change, remove or fix "
+    "something about the watch itself. The watch then shows the request and asks the person to approve it. Never use it for "
+    "ordinary questions. If the wish is too vague to build, ask one short question first instead.\",\"parameters\":{\"type\":"
+    "\"object\",\"properties\":{\"request\":{\"type\":\"string\",\"description\":\"The request in plain, complete sentences: "
+    "what to build or change, where it appears, and how it behaves. Keep the person's meaning and add nothing they did not "
+    "ask for. At most 120 words.\"}},\"required\":[\"request\"]}}}";
 
 // ---------- Keys ----------
 
+#define GROQ "https://api.groq.com/openai/v1"
+#define DEFAULT_MODEL "qwen/qwen3.8-27b"
+
 struct AiConfig {
-  std::string key, model;           // Claude API
-  std::string sttKey;               // Deepgram, turns speech into text
-  std::string fireUrl, fireToken;   // the Claude Code task that builds features
+  std::string key, model;
+  std::string fireUrl, fireToken;  // the Claude Code task that builds features
 };
 static AiConfig ai;
 
 static void loadAi() {
   Preferences p;
-  p.begin("ai", true);
+  p.begin("ai", false);
+  if (p.getString("service", "") != "groq") {
+    // Earlier versions kept Claude and Deepgram keys. They are no longer used.
+    p.remove("key");
+    p.remove("stt");
+    p.remove("model");
+    p.putString("service", "groq");
+  }
   ai.key = p.getString("key", "").c_str();
-  ai.model = p.getString("model", "claude-opus-5-6").c_str();
-  ai.sttKey = p.getString("stt", "").c_str();
+  ai.model = p.getString("model", DEFAULT_MODEL).c_str();
   ai.fireUrl = p.getString("fireurl", "").c_str();
   ai.fireToken = p.getString("firetok", "").c_str();
   p.end();
 }
 
 bool hwAskHasKey() { return !ai.key.empty(); }
-bool aiHasSpeech() { return !ai.sttKey.empty(); }
 bool aiHasBuilder() { return !ai.fireUrl.empty() && !ai.fireToken.empty(); }
 const char *aiModel() { return ai.model.c_str(); }
 
@@ -306,7 +313,7 @@ static std::string explain(int status, const std::string &body, const char *who)
   std::string name = who;
   if (status == 0) return "Couldn't reach " + name + ". Check the Wi-Fi and try again.";
   if (status == 401 || status == 403) return name + " refused the key. Enter it again with Set up watch.";
-  if (status == 429) return name + " says you've reached a limit. Wait a minute, or check your plan and credit there.";
+  if (status == 429) return name + " says you've reached the free limit. Wait a minute and try again. There is a daily limit too.";
   if (status >= 500) return name + " is busy or having trouble. Try again in a minute.";
   JsonDocument d;
   std::string detail;
@@ -320,20 +327,25 @@ static std::string explain(int status, const std::string &body, const char *who)
 }
 
 static bool transcribe(uint32_t mine, const uint8_t *wav, size_t size, std::string *text) {
-  std::string body;
-  int status = post(mine, "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true",
-                    "Authorization: Token " + ai.sttKey + "\r\nContent-Type: audio/wav\r\n", {{wav, size}},
+  const std::string edge = "----cwatch7d1f";
+  std::string before = "--" + edge + "\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-large-v3\r\n--" + edge +
+                       "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"q.wav\"\r\nContent-Type: audio/wav\r\n\r\n";
+  std::string after = "\r\n--" + edge + "--\r\n", body;
+  int status = post(mine, GROQ "/audio/transcriptions",
+                    "Authorization: Bearer " + ai.key + "\r\nContent-Type: multipart/form-data; boundary=" + edge + "\r\n",
+                    {{(const uint8_t *)before.data(), before.size()}, {wav, size}, {(const uint8_t *)after.data(), after.size()}},
                     [&](int, const char *d, size_t n) {
-                      if (body.size() < 60000) body.append(d, n);
+                      if (body.size() < 8000) body.append(d, n);
                     });
   if (status == -1) return false;
-  JsonDocument d, only;
-  only["results"]["channels"][0]["alternatives"][0]["transcript"] = true;
-  if (status != 200 || deserializeJson(d, body, DeserializationOption::Filter(only))) {
-    failWith(mine, explain(status == 200 ? 500 : status, body, "Deepgram"));
+  JsonDocument d;
+  if (status != 200 || deserializeJson(d, body)) {
+    failWith(mine, explain(status == 200 ? 500 : status, body, "Groq"));
     return false;
   }
-  *text = d["results"]["channels"][0]["alternatives"][0]["transcript"] | "";
+  *text = d["text"] | "";
+  size_t a = text->find_first_not_of(" \n"), b = text->find_last_not_of(" \n");
+  *text = a == std::string::npos ? "" : text->substr(a, b - a + 1);
   if (text->size() > 390) text->resize(390);
   if (text->empty()) {
     failWith(mine, "I didn't catch that. Tap the microphone and try again.");
@@ -354,8 +366,15 @@ static void think(uint32_t mine, const std::string &q) {
     JsonDocument d;
     d["model"] = ai.model;
     d["stream"] = true;
-    d["max_tokens"] = 8000;
-    d["output_config"]["effort"] = "medium";
+    // The free plan allows 8,000 tokens a minute, counting this allowance.
+    d["max_completion_tokens"] = 4000;
+    if (ai.model.compare(0, 4, "qwen") == 0) {
+      d["reasoning_effort"] = "low";
+      d["reasoning_format"] = "hidden";
+    } else {
+      d["reasoning_effort"] = "medium";
+      d["include_reasoning"] = false;
+    }
     std::string system = INSTRUCTIONS;
     if (aiHasBuilder()) {
       JsonDocument tool;
@@ -371,13 +390,13 @@ static void think(uint32_t mine, const std::string &q) {
       strftime(day, sizeof(day), " Today is %A, %d %B %Y.", &t);
       system += day;
     }
-    d["system"] = system;
     JsonArray m = d["messages"].to<JsonArray>();
     auto add = [&](const char *role, const std::string &text) {
       JsonObject o = m.add<JsonObject>();
       o["role"] = role;
       o["content"] = text;
     };
+    add("system", system);
     Lock l;
     for (auto &h : history) {
       add("user", h.q);
@@ -387,21 +406,20 @@ static void think(uint32_t mine, const std::string &q) {
     serializeJson(d, request);
   }
 
-  ClaudeStream stream;
+  ChatStream stream;
   std::string errorBody;
   uint32_t shown = 0;
-  stream.parse = [](const std::string &json, ClaudeEvent *e) {
+  stream.parse = [](const std::string &json, ChatEvent *e) {
     JsonDocument d;
     if (deserializeJson(d, json)) return false;
-    e->type = d["type"] | "";
-    e->text = d["delta"]["text"] | "";
-    e->toolJson = d["delta"]["partial_json"] | "";
-    e->stop = d["delta"]["stop_reason"] | "";
+    JsonVariant c = d["choices"][0];
+    e->text = c["delta"]["content"] | "";
+    e->toolJson = c["delta"]["tool_calls"][0]["function"]["arguments"] | "";
+    e->stop = c["finish_reason"] | "";
     e->error = d["error"]["message"] | "";
     return true;
   };
-  int status = post(mine, "https://api.anthropic.com/v1/messages",
-                    "x-api-key: " + ai.key + "\r\nanthropic-version: 2026-10-21\r\nContent-Type: application/json\r\n",
+  int status = post(mine, GROQ "/chat/completions", "Authorization: Bearer " + ai.key + "\r\nContent-Type: application/json\r\n",
                     {{(const uint8_t *)request.data(), request.size()}}, [&](int code, const char *d, size_t n) {
                       if (code != 200) {
                         if (errorBody.size() < 4000) errorBody.append(d, n);
@@ -416,7 +434,7 @@ static void think(uint32_t mine, const std::string &q) {
                     });
   if (status == -1) return;
   if (status != 200) {
-    failWith(mine, explain(status, errorBody, "Claude"));
+    failWith(mine, explain(status, errorBody, "Groq"));
     return;
   }
   if (!stream.toolJson.empty()) {
@@ -431,8 +449,8 @@ static void think(uint32_t mine, const std::string &q) {
   }
   std::string text = plainText(stream.text);
   if (text.empty()) {
-    if (stream.stop == "refusal") text = "Claude can't help with that one. Try asking about something else.";
-    else if (!stream.error.empty()) text = "Claude had trouble: " + stream.error;
+    if (!stream.error.empty()) text = "Groq had trouble: " + stream.error;
+    else if (stream.stop == "length") text = "That one needed too much thinking for the free plan. Try a narrower question.";
     else text = "No answer came back. Try again, or ask in a simpler way.";
     failWith(mine, text);
     return;
@@ -481,10 +499,6 @@ static void askTask(void *) {
       sendRequest(mine, q, wish);
       continue;
     }
-    if (spoken && !aiHasSpeech()) {
-      failWith(mine, "To talk instead of type, add a Deepgram key with Set up watch. For now, tap the keyboard.");
-      continue;
-    }
     if (spoken) {
       uint8_t *wav = nullptr;
       size_t size = 0;
@@ -509,14 +523,13 @@ void askBegin() {
 }
 
 // Called when new settings arrive over USB. An empty value keeps the old one.
-bool aiConfigure(const char *key, const char *model, const char *stt, const char *fireUrl, const char *fireToken) {
+bool aiConfigure(const char *key, const char *model, const char *fireUrl, const char *fireToken) {
   // The task token must only ever go to Anthropic.
   if (fireUrl[0] && strncmp(fireUrl, "https://api.anthropic.com/", 26) != 0) return false;
   Preferences p;
   p.begin("ai", false);
   if (key[0]) p.putString("key", key);
   if (model[0]) p.putString("model", model);
-  if (stt[0]) p.putString("stt", stt);
   if (fireUrl[0]) p.putString("fireurl", fireUrl);
   if (fireToken[0]) p.putString("firetok", fireToken);
   p.end();

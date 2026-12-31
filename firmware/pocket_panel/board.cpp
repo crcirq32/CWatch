@@ -53,6 +53,11 @@ void boardBegin() {
   }
 }
 
+void cardPinHigh() {
+  i2cWrite(ADDR_EXPANDER, 0x01, 0x87);  // resets stay released, pin 7 high
+  i2cWrite(ADDR_EXPANDER, 0x03, 0x78);
+}
+
 const char *hwBoardName() {
   return boardRev == BOARD_V1 ? "V1 / SH8601" : boardRev == BOARD_V2 ? "V2 / CO5300" : "unknown";
 }

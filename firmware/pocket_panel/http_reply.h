@@ -95,28 +95,28 @@ class LineSplitter {
   std::string line;
 };
 
-// Collects Claude's streamed reply. The JSON parser is passed in, so the logic
+// Collects the chat model's streamed reply. The JSON parser is passed in, so the logic
 // can be tested without it.
-struct ClaudeEvent {
-  std::string type, text, toolJson, stop, error;
-};
-class ClaudeStream {
- public:
-  std::function<bool(const std::string &, ClaudeEvent *)> parse;
+struct ChatEvent {
   std::string text, toolJson, stop, error;
-  ClaudeStream() {
+};
+class ChatStream {
+ public:
+  std::function<bool(const std::string &, ChatEvent *)> parse;
+  std::string text, toolJson, stop, error;
+  ChatStream() {
     lines.onLine = [this](const std::string &line) {
       if (line.compare(0, 5, "data:") != 0) return;
-      ClaudeEvent e;
+      ChatEvent e;
       if (!parse(line.substr(5), &e)) return;
-      if (e.type == "error") error = e.error;
+      if (!e.error.empty()) error = e.error;
       if (!e.stop.empty()) stop = e.stop;
       toolJson += e.toolJson;
       if (text.size() < 5700) text += e.text;
       else if (!e.text.empty() && !full) full = true, text += "\u2026";
     };
   }
-  ClaudeStream(const ClaudeStream &) = delete;
+  ChatStream(const ChatStream &) = delete;
   void feed(const char *d, size_t n) { lines.feed(d, n); }
 
  private:

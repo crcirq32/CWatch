@@ -91,6 +91,24 @@ int hwScanTotal() { return 46; }
 bool hwScanAnswered() { return true; }
 int hwScanCount() { return scanFound; }
 bool hwScanItem(int i, OpenPort *o) { if (i >= scanFound) return false; *o = open_[i]; return true; }
+static CardState cardIs = CARD_UNREADABLE;
+static int formats = 0;
+static bool capturing = false;
+static CaptureKind capturedKind;
+CardState hwCardState() { return cardIs; }
+int hwCardSizeMb() { return 30436; }
+int hwCardFreeMb() { return 29800; }
+void hwCardCheck() {}
+void hwCardFormat() { formats++; cardIs = CARD_READY; }
+const char *hwCaptureStart(CaptureKind k) { capturing = true; capturedKind = k; return nullptr; }
+void hwCaptureStop() { capturing = false; }
+bool hwCaptureRunning() { return capturing; }
+int hwCapturePackets() { return 4821; }
+int hwCaptureMissed() { return 0; }
+int hwCaptureKb() { return 3277; }
+int hwCaptureSeconds() { return 74; }
+const char *hwCaptureFile() { return "watch-20261230-224807.pcap"; }
+const char *hwCaptureProblem() { return nullptr; }
 void hwBluetooth(bool on) { linked = on; }
 bool hwBluetoothLinked() { return linked; }
 void hwRemoteKey(RemoteKey) {}
@@ -226,7 +244,7 @@ int main() {
   lv_obj_send_event(kb, LV_EVENT_READY, NULL);
   run(100);
   expect(ask == ASK_THINKING && Q == "What is entropy?", "typed question is sent");
-  ask = ASK_ERROR; A = "Claude refused the key. Check it with Set up watch."; askVer++;
+  ask = ASK_ERROR; A = "Groq refused the key. Check it with Set up watch."; askVer++;
   shot("10-ask-error");
   Q = "Add a tip calculator to my watch."; A = "Add a Tip calculator app to the second home page. It lets you type a bill amount, choose 15, 18 or 20 percent, and shows the tip and the total.";
   ask = ASK_CONFIRM; askVer++;
@@ -298,13 +316,25 @@ int main() {
   press("Scan"); expect(scanned == "192.168.1.1", "scans the router by default");
   scanFound = 2; shot("33-scanning");
   scanFound = 5; scanning = false; shot("34-scan-done");
-  press("Ask Claude about this");
-  expect(ask == ASK_THINKING && Q.find("23 Telnet") != std::string::npos && Q.find("secure first?") != std::string::npos, "Claude gets the results");
+  press("Ask AI about this");
+  expect(ask == ASK_THINKING && Q.find("23 Telnet") != std::string::npos && Q.find("secure first?") != std::string::npos, "the AI gets the results");
   shot("35-scan-ask");
   ask = ASK_IDLE; run(100); back();
   tap(268, 320); press("Developer"); press("Port scanner"); press("192.168.1.1"); shot("36-address");
   type("8.8.8.8"); press("Scan"); shot("37-scan-refused");
   expect(scanned == "192.168.1.1", "an outside address is refused");
+  back();
+  press("Packet capture"); shot("40-capture");
+  press("SD card"); shot("41-card-unreadable");
+  press("Format card"); expect(formats == 0, "formatting asks first"); shot("42-card-confirm");
+  press("Keep it"); expect(formats == 0, "and can be turned down");
+  press("Format card"); press("Erase and format"); expect(formats == 1, "then formats"); shot("43-card-ready");
+  back();
+  press("Network"); shot("44-capture-network");
+  press("Start"); expect(capturing && capturedKind == CAPTURE_NETWORK, "capture starts"); shot("45-capturing");
+  back(); run(1200); shot("46-developer-capturing");
+  press("Packet capture"); press("Stop"); expect(!capturing, "capture stops"); shot("47-captured");
+  back(); press("Port scanner");
   for (int i = 0; i < 4; i++) back();
   uiAskButton(); run(100);
   expect(ask == ASK_LISTENING, "BOOT button listens");
@@ -321,6 +351,7 @@ int main() {
     if (rand() % 20 == 0) back();
     if (rand() % 25 == 0) uiAskButton();
     if (rand() % 25 == 0) upd = (UpdateState)(rand() % 7);
+    if (rand() % 25 == 0) cardIs = (CardState)(rand() % 7);
     if (rand() % 30 == 0) wifi = (WifiState)(rand() % 4);
   }
   expect(true, "4,000 random touches without a crash");

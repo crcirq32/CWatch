@@ -214,7 +214,7 @@ static bool askBusy() {
 static const char *askProblem() {
   if (hwWifiState() != WIFI_JOINED) return "Join a Wi-Fi network to ask questions.";
   if (!hwAskHasKey())
-    return "One more step: add your Claude key.\n\nOn a computer, open crcirq32.github.io/CWatch in Chrome, plug in the "
+    return "One more step: add your free Groq key.\n\nOn a computer, open crcirq32.github.io/CWatch in Chrome, plug in the "
            "watch and use Set up watch.";
   return nullptr;
 }
@@ -305,7 +305,7 @@ static void onAskBack(lv_event_t *e) {
 }
 
 static void openAsk(lv_event_t *e) {
-  lv_obj_t *s = appScreen("Claude", tickAsk, onAskBack);
+  lv_obj_t *s = appScreen("Ask", tickAsk, onAskBack);
   askVersion = 0;
   askShown = -1;
   askQ[0] = askA[0] = 0;
@@ -969,8 +969,11 @@ static uint32_t devAt;
 static int devLow, devHigh;
 
 static void openScanner(lv_event_t *e);
+static void openCapture(lv_event_t *e);
+static lv_obj_t *devCapture;
 
 static void tickDeveloper() {
+  setText(devCapture, hwCaptureRunning() ? "Capturing" : "");
   if (now() - devAt < 1000) return;
   devAt = now();
   char text[64];
@@ -1019,6 +1022,9 @@ static void openDeveloper(lv_event_t *e) {
   devRange = label(k, "", F20, C_DIM);
   lv_obj_set_pos(devRange, 0, 208);
   linkRow(c, "Port scanner", openScanner);
+  devCapture = linkRow(c, "Packet capture", openCapture);
+  lv_obj_set_width(devCapture, 110);
+  lv_obj_set_style_text_color(devCapture, lv_color_hex(C_BAD), 0);
   devLow = 0;
   devHigh = -127;
   devAt = now() - 1000;
@@ -1120,9 +1126,153 @@ static void openScanner(lv_event_t *e) {
   scanList = box(c, 0, 0, SCREEN_W - 48, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(scanList, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(scanList, 10, 0);
-  scanAsk = textButton(c, SCREEN_W - 48, 60, C_ASK, 0x000000, "Ask Claude about this", onScanAsk);
+  scanAsk = textButton(c, SCREEN_W - 48, 60, C_ASK, 0x000000, "Ask AI about this", onScanAsk);
   scanShown = 0;
   tickScanner();
+}
+
+// ---------- Packet capture and SD card ----------
+
+static CaptureKind capKind = CAPTURE_WATCH;
+static const char *capProblem;
+static bool capUsed;  // there is a finished or running capture to describe
+static lv_obj_t *capCard, *capKinds[2], *capAbout, *capBtn, *capStatus;
+static lv_obj_t *cardText, *cardBtn, *cardNo;
+static bool cardSure;
+
+static void openCard(lv_event_t *e);
+
+static void cardSummary(char *out, int size) {
+  switch (hwCardState()) {
+    case CARD_READY: snprintf(out, size, "%d.%d GB free", hwCardFreeMb() / 1024, hwCardFreeMb() % 1024 * 10 / 1024); break;
+    case CARD_MISSING: snprintf(out, size, "Not found"); break;
+    case CARD_UNREADABLE: snprintf(out, size, "Needs format"); break;
+    case CARD_FORMATTING: snprintf(out, size, "Formatting"); break;
+    case CARD_FAILED: snprintf(out, size, "Problem"); break;
+    default: snprintf(out, size, "Checking"); break;
+  }
+}
+
+static void tickCapture() {
+  char text[200];
+  bool running = hwCaptureRunning();
+  cardSummary(text, sizeof(text));
+  setText(capCard, text);
+  for (int i = 0; i < 2; i++) {
+    lv_obj_set_style_bg_color(capKinds[i], lv_color_hex(i == capKind ? C_SET : C_CARD2), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(capKinds[i], 0), lv_color_hex(i == capKind ? 0x000000 : C_TEXT), 0);
+  }
+  setText(capAbout, capKind == CAPTURE_WATCH ? "Complete packets to and from this watch."
+                                             : "Which devices talk on your Wi-Fi, when and how much. Not what they say.");
+  lv_obj_set_style_bg_color(capBtn, lv_color_hex(running ? C_BAD : C_WIFI), 0);
+  setText(lv_obj_get_child(capBtn, 0), running ? "Stop" : "Start");
+  const char *why = capProblem ? capProblem : hwCaptureProblem();
+  int s = hwCaptureSeconds(), kb = hwCaptureKb();
+  if (why && !running) snprintf(text, sizeof(text), "%s", why);
+  else if (!capUsed && !running) snprintf(text, sizeof(text), "Open the file in Wireshark on a computer. Capture only networks you own or may test.");
+  else {
+    int n = snprintf(text, sizeof(text), "%s %d packets, %d.%d MB, %d:%02d", running ? "Capturing." : "Saved.", hwCapturePackets(), kb / 1024,
+                     kb % 1024 * 10 / 1024, s / 60, s % 60);
+    if (hwCaptureMissed()) n += snprintf(text + n, sizeof(text) - n, "\n%d missed: too fast to save", hwCaptureMissed());
+    if (!running) snprintf(text + n, sizeof(text) - n, "\nCWatch/%s", hwCaptureFile());
+  }
+  setText(capStatus, text);
+}
+
+static void onCapKind(lv_event_t *e) {
+  if (hwCaptureRunning()) return;
+  capKind = (CaptureKind)(intptr_t)lv_event_get_user_data(e);
+  tickCapture();
+}
+
+static void onCapture(lv_event_t *e) {
+  (void)e;
+  if (hwCaptureRunning()) {
+    hwCaptureStop();
+  } else {
+    capProblem = hwCaptureStart(capKind);
+    capUsed = !capProblem;
+  }
+  tickCapture();
+}
+
+static void openCapture(lv_event_t *e) {
+  (void)e;
+  lv_obj_t *s = appScreen("Capture", tickCapture, openDeveloper);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+  capCard = linkRow(c, "SD card", openCard);
+  lv_obj_t *row = box(c, 0, 0, SCREEN_W - 48, 56);
+  static const char *const names[] = {"This watch", "Network"};
+  for (int i = 0; i < 2; i++) {
+    capKinds[i] = textButton(row, 154, 56, C_CARD2, C_TEXT, names[i], onCapKind, (void *)(intptr_t)i);
+    lv_obj_set_pos(capKinds[i], i * 166, 0);
+  }
+  capAbout = label(c, "", F20, C_DIM);
+  lv_obj_set_width(capAbout, SCREEN_W - 48);
+  capBtn = textButton(c, SCREEN_W - 48, 60, C_WIFI, 0x000000, "Start", onCapture);
+  capStatus = label(c, "", F20, C_TEXT);
+  lv_obj_set_width(capStatus, SCREEN_W - 48);
+  if (!hwCaptureRunning()) hwCardCheck();
+  tickCapture();
+}
+
+static void tickCard() {
+  char text[220];
+  CardState s = hwCardState();
+  switch (s) {
+    case CARD_READY:
+      snprintf(text, sizeof(text), "Ready to use.\n%d.%d GB card, %d.%d GB free", hwCardSizeMb() / 1024, hwCardSizeMb() % 1024 * 10 / 1024,
+               hwCardFreeMb() / 1024, hwCardFreeMb() % 1024 * 10 / 1024);
+      break;
+    case CARD_MISSING: snprintf(text, sizeof(text), "No card found. Push it in until it clicks, then check again."); break;
+    case CARD_UNREADABLE: snprintf(text, sizeof(text), "The watch can't read this card yet. Format it to use it here. Macs and PCs can still read it."); break;
+    case CARD_FORMATTING: snprintf(text, sizeof(text), "Formatting. Leave the card in and the watch on."); break;
+    case CARD_FAILED: snprintf(text, sizeof(text), "Formatting failed. Check the card's lock switch, or try another card."); break;
+    default: snprintf(text, sizeof(text), "Checking the card"); break;
+  }
+  bool idle = s != CARD_CHECKING && s != CARD_FORMATTING && s != CARD_UNKNOWN && !hwCaptureRunning();
+  if (!idle) cardSure = false;
+  if (cardSure) snprintf(text, sizeof(text), "Erase this card?\n\nEverything on it will be deleted. This can't be undone.");
+  setText(cardText, text);
+  show(cardBtn, idle);
+  show(cardNo, cardSure);
+  bool format = s == CARD_READY || s == CARD_UNREADABLE || s == CARD_FAILED;
+  setText(lv_obj_get_child(cardBtn, 0), cardSure ? "Erase and format" : format ? "Format card" : "Check again");
+  lv_obj_set_style_bg_color(cardBtn, lv_color_hex(cardSure ? C_BAD : s == CARD_READY ? C_CARD2 : C_SET), 0);
+  lv_obj_set_style_text_color(lv_obj_get_child(cardBtn, 0), lv_color_hex(!cardSure && s == CARD_READY ? C_TEXT : 0x000000), 0);
+}
+
+static void onCardMain(lv_event_t *e) {
+  (void)e;
+  if (cardSure) {
+    cardSure = false;
+    hwCardFormat();
+  } else if (hwCardState() == CARD_MISSING) {
+    hwCardCheck();
+  } else {
+    cardSure = true;
+  }
+  tickCard();
+}
+
+static void onCardNo(lv_event_t *e) {
+  (void)e;
+  cardSure = false;
+  tickCard();
+}
+
+static void openCard(lv_event_t *e) {
+  (void)e;
+  cardSure = false;
+  lv_obj_t *s = appScreen("SD card", tickCard, openCapture);
+  cardText = label(s, "", F20, C_TEXT);
+  lv_obj_set_width(cardText, SCREEN_W - 64);
+  lv_obj_set_pos(cardText, 32, 90);
+  cardNo = textButton(s, 280, 64, C_TEXT, 0x000000, "Keep it", onCardNo);
+  lv_obj_align(cardNo, LV_ALIGN_BOTTOM_MID, 0, -28);
+  cardBtn = textButton(s, 280, 64, C_CARD2, C_TEXT, "", onCardMain);
+  lv_obj_align(cardBtn, LV_ALIGN_BOTTOM_MID, 0, -106);
+  tickCard();
 }
 
 // ---------- Wi-Fi settings ----------
@@ -1317,7 +1467,7 @@ static void openHome(lv_event_t *e) {
   lv_obj_t *right = lv_tileview_add_tile(homeTiles, 2, 0, LV_DIR_LEFT);
   morePage(left);
   morePage(right);
-  tile(home, 0, "Ask Claude", ICON_MIC, C_ASK, 0x000000, openAsk, (void *)1);
+  tile(home, 0, "Ask AI", ICON_MIC, C_ASK, 0x000000, openAsk, (void *)1);
   tile(home, 1, "Clock", ICON_CLOCK, C_CLOCK, 0x000000, openClockAt, (void *)0);
   tile(home, 2, "Wi-Fi check", ICON_SHIELD, C_WIFI, 0x000000, openCheck, NULL);
   tile(home, 3, "Settings", ICON_GEAR, C_SET, 0x000000, openSettings, NULL);
