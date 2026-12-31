@@ -25,7 +25,7 @@ void hwSdRelease();
 const char *hwSdPath();
 
 // Upload routes, handled by hw_reader.cpp and called from the web server.
-class WiFiClient;
+#include <WiFiClient.h>
 bool uploadHandle(WiFiClient &c, const char *reqHead);
 
 void wifiBegin();
