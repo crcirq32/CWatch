@@ -138,6 +138,7 @@ static void loadSettings() {
   settings.alarmOn = p.getBool("alarm", false);
   settings.alarmHour = constrain(p.getInt("hour", 7), 0, 23);
   settings.alarmMinute = constrain(p.getInt("minute", 0), 0, 59);
+  settings.volume = constrain(p.getInt("vol", 90), 0, 100);
   p.end();
 }
 
@@ -151,6 +152,7 @@ void hwSaveSettings() {
   p.putBool("alarm", settings.alarmOn);
   p.putInt("hour", settings.alarmHour);
   p.putInt("minute", settings.alarmMinute);
+  p.putInt("vol", settings.volume);
   p.end();
 }
 

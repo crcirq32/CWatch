@@ -191,6 +191,7 @@ static bool soundBegin() {
   if (!ready) {
     i2s.setPins(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_OUT, PIN_I2S_IN, PIN_I2S_MCLK);
     ready = i2s.begin(I2S_MODE_STD, RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO) && codecBegin();
+    if (ready) codecVolume(settings.volume);
     if (!ready) i2s.end();
   }
   xSemaphoreGive(once);
@@ -734,4 +735,9 @@ void hwSpeak(const char *text) {
 void hwSpeakStop() {
   speakJob++;
   sState = SPEAK_IDLE;
+}
+
+void hwSetVolume(int v) {
+  settings.volume = v < 0 ? 0 : v > 100 ? 100 : v;
+  codecVolume(settings.volume);  // the codec is on I2C from boot, so this is safe anytime
 }

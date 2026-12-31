@@ -42,3 +42,4 @@ bool rtcRead(time_t *utc);  // false if the clock chip lost its time
 void rtcWrite(time_t utc);
 
 bool codecBegin();  // call after the I2S clocks are running
+void codecVolume(int percent);  // speaker volume, 0 to 100
