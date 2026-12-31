@@ -19,6 +19,7 @@ LV_IMAGE_DECLARE(icon_steps);
 LV_IMAGE_DECLARE(icon_remote);
 LV_IMAGE_DECLARE(icon_reader);
 LV_IMAGE_DECLARE(icon_music);
+LV_IMAGE_DECLARE(icon_files);
 
 #define ICON_MIC "\xEF\x84\xB0"
 #define ICON_CLOCK "\xEF\x80\x97"
@@ -162,6 +163,7 @@ static void openReader(lv_event_t *e);
 static void openBook(lv_event_t *e);
 static void openUpload(lv_event_t *e);
 static void openMusic(lv_event_t *e);
+static void openFiles(lv_event_t *e);
 
 static lv_obj_t *appScreen(const char *title, void (*tick)(), lv_event_cb_t back = openHome) {
   lv_obj_t *s = newScreen(tick);
@@ -1796,6 +1798,108 @@ static void openReader(lv_event_t *e) {
   }
 }
 
+// ---------- Files (SD card browser) ----------
+
+static bool filesActive = false;
+
+static bool isTextName(const char *n) {
+  const char *dot = strrchr(n, '.');
+  if (!dot) return false;
+  static const char *ok[] = {".txt", ".md", ".csv", ".log", ".json", ".ini", ".cfg",
+                             ".html", ".htm", ".xml", ".c", ".h", ".cpp", ".py", ".sh", nullptr};
+  for (int i = 0; ok[i]; i++)
+    if (strcasecmp(dot, ok[i]) == 0) return true;
+  return false;
+}
+
+static void sizeText(long bytes, char *out, int n) {
+  if (bytes >= 1024 * 1024) snprintf(out, n, "%ld MB", bytes / (1024 * 1024));
+  else if (bytes >= 1024) snprintf(out, n, "%ld KB", bytes / 1024);
+  else snprintf(out, n, "%ld B", bytes);
+}
+
+static void leaveFiles(lv_event_t *e) {
+  filesActive = false;
+  hwFilesLeave();
+  openHome(e);
+}
+
+static void filesBack(lv_event_t *e) {
+  if (hwFilesPath()[0]) {
+    hwFilesUp();
+    openFiles(e);
+  } else {
+    leaveFiles(e);
+  }
+}
+
+static void openFileView(const char *name) {
+  if (!hwFilesOpenText(name)) {
+    openFiles(nullptr);
+    return;
+  }
+  lv_obj_t *s = appScreen("File", nullptr, openFiles);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+  lv_obj_t *ttl = label(c, hwFilesTitle(), F20, C_DIM);
+  lv_label_set_long_mode(ttl, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(ttl, SCREEN_W - 48);
+  lv_obj_t *t = label(c, hwFilesText(), F20, C_TEXT);
+  lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(t, SCREEN_W - 48);
+}
+
+static void onFilesTap(lv_event_t *e) {
+  int i = (int)(intptr_t)lv_event_get_user_data(e);
+  char name[40];
+  bool isDir;
+  long sz;
+  if (!hwFilesItem(i, name, sizeof(name), &isDir, &sz)) return;
+  if (isDir) {
+    hwFilesDown(name);
+    openFiles(e);
+  } else if (isTextName(name)) {
+    openFileView(name);
+  }
+}
+
+static void openFiles(lv_event_t *e) {
+  (void)e;
+  int n = filesActive ? hwFilesScan() : hwFilesEnter();
+  filesActive = true;
+  const char *path = hwFilesPath();
+  lv_obj_t *s = appScreen(path[0] ? path : "Files", nullptr, filesBack);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+
+  if (n < 0) {
+    filesActive = false;
+    lv_obj_t *msg = label(c, hwFilesProblem(), F20, C_DIM);
+    lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(msg, SCREEN_W - 48);
+    return;
+  }
+  if (n == 0) {
+    lv_obj_t *msg = label(c, "This folder is empty.", F20, C_DIM);
+    lv_obj_set_width(msg, SCREEN_W - 48);
+    return;
+  }
+  for (int i = 0; i < n; i++) {
+    char name[40];
+    bool isDir;
+    long sz;
+    hwFilesItem(i, name, sizeof(name), &isDir, &sz);
+    lv_obj_t *row = button(c, SCREEN_W - 48, 56, C_CARD, onFilesTap, (void *)(intptr_t)i);
+    lv_obj_set_style_radius(row, 14, 0);
+    lv_obj_t *nmL = label(row, name, F20, isDir ? C_WIFI : C_TEXT);
+    lv_label_set_long_mode(nmL, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(nmL, SCREEN_W - 48 - 96);
+    lv_obj_align(nmL, LV_ALIGN_LEFT_MID, 14, 0);
+    char right[16];
+    if (isDir) snprintf(right, sizeof(right), ">");
+    else sizeText(sz, right, sizeof(right));
+    lv_obj_align(label(row, right, F20, C_DIM), LV_ALIGN_RIGHT_MID, -14, 0);
+  }
+}
+
 // ---------- Music (coming soon) ----------
 
 static void openMusic(lv_event_t *e) {
@@ -1857,6 +1961,7 @@ static void openHome(lv_event_t *e) {
   lv_obj_t *p2 = homePage(pager);
   tile(p2, 0, "Reader", &icon_reader, 0x2DD4BF, openReader, NULL);
   tile(p2, 1, "Music", &icon_music, 0xFF8A3D, openMusic, NULL);
+  tile(p2, 2, "Files", &icon_files, 0x6B8AFF, openFiles, NULL);
 
   homeNew = box(s, 0, 0, 18, 18);  // a dot on Settings when an update is ready
   lv_obj_set_style_radius(homeNew, LV_RADIUS_CIRCLE, 0);

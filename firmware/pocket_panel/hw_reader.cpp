@@ -353,3 +353,130 @@ bool uploadHandle(WiFiClient &c, const char *head) {
   }
   return false;
 }
+
+// ---------- Files app: browse the whole SD card ----------
+
+#define MAX_FILES 128
+static char curDir[128] = "";  // folder under the card root, no leading slash ("" = root)
+static char fNames[MAX_FILES][NAME_MAX];
+static bool fIsDir[MAX_FILES];
+static long fSizes[MAX_FILES];
+static int fCount = 0;
+static bool fHeld = false;
+static char *fText = nullptr;
+static size_t fTextLen = 0;
+static char fTitle[NAME_MAX];
+
+static std::string curPath() {
+  std::string p = hwSdPath();
+  if (curDir[0]) { p += "/"; p += curDir; }
+  return p;
+}
+
+int hwFilesScan() {
+  fCount = 0;
+  DIR *d = opendir(curPath().c_str());
+  if (!d) { snprintf(problem, sizeof(problem), "Couldn't read that folder."); return -1; }
+  struct dirent *e;
+  while ((e = readdir(d)) && fCount < MAX_FILES) {
+    if (e->d_name[0] == '.') continue;  // skip hidden and . ..
+    snprintf(fNames[fCount], NAME_MAX, "%s", e->d_name);
+    struct stat st;
+    std::string full = curPath() + "/" + e->d_name;
+    bool ok = stat(full.c_str(), &st) == 0;
+    fIsDir[fCount] = ok && S_ISDIR(st.st_mode);
+    fSizes[fCount] = (ok && !fIsDir[fCount]) ? (long)st.st_size : 0;
+    fCount++;
+  }
+  closedir(d);
+  for (int i = 0; i < fCount; i++)  // folders first, then by name
+    for (int j = i + 1; j < fCount; j++) {
+      bool swap = (fIsDir[j] && !fIsDir[i]) ||
+                  (fIsDir[j] == fIsDir[i] && strcasecmp(fNames[j], fNames[i]) < 0);
+      if (swap) {
+        char tn[NAME_MAX]; strcpy(tn, fNames[i]); strcpy(fNames[i], fNames[j]); strcpy(fNames[j], tn);
+        bool td = fIsDir[i]; fIsDir[i] = fIsDir[j]; fIsDir[j] = td;
+        long ts = fSizes[i]; fSizes[i] = fSizes[j]; fSizes[j] = ts;
+      }
+    }
+  return fCount;
+}
+
+int hwFilesEnter() {
+  problem[0] = 0;
+  if (!fHeld) {
+    if (!hwSdHold()) { snprintf(problem, sizeof(problem), "No SD card. Put one in and open Files again."); return -1; }
+    fHeld = true;
+  }
+  curDir[0] = 0;
+  return hwFilesScan();
+}
+
+void hwFilesCloseText() {
+  if (fText) free(fText);
+  fText = nullptr;
+  fTextLen = 0;
+  fTitle[0] = 0;
+}
+
+void hwFilesLeave() {
+  hwFilesCloseText();
+  if (fHeld) { hwSdRelease(); fHeld = false; }
+}
+
+int hwFilesCount() { return fCount; }
+const char *hwFilesPath() { return curDir; }
+const char *hwFilesProblem() { return problem; }
+
+bool hwFilesItem(int i, char *name, int n, bool *isDir, long *size) {
+  if (i < 0 || i >= fCount) return false;
+  snprintf(name, n, "%s", fNames[i]);
+  if (isDir) *isDir = fIsDir[i];
+  if (size) *size = fSizes[i];
+  return true;
+}
+
+bool hwFilesDown(const char *name) {
+  size_t l = strlen(curDir);
+  snprintf(curDir + l, sizeof(curDir) - l, "%s%s", l ? "/" : "", name);
+  return hwFilesScan() >= 0;
+}
+
+bool hwFilesUp() {
+  if (!curDir[0]) return false;
+  char *slash = strrchr(curDir, '/');
+  if (slash) *slash = 0;
+  else curDir[0] = 0;
+  hwFilesScan();
+  return true;
+}
+
+bool hwFilesOpenText(const char *name) {
+  hwFilesCloseText();
+  std::string full = curPath() + "/" + name;
+  FILE *f = fopen(full.c_str(), "rb");
+  if (!f) { snprintf(problem, sizeof(problem), "Couldn't open that file."); return false; }
+  fseek(f, 0, SEEK_END);
+  long sz = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  long want = sz > READ_CAP ? READ_CAP : sz;
+  fText = (char *)ps_malloc(want + 1);
+  if (!fText) { fclose(f); snprintf(problem, sizeof(problem), "That file is too big to open."); return false; }
+  fTextLen = fread(fText, 1, want, f);
+  fclose(f);
+  size_t w = 0;  // drop carriage returns and other control bytes except newline/tab
+  for (size_t r = 0; r < fTextLen; r++) {
+    char c = fText[r];
+    if (c == '\r') continue;
+    if ((unsigned char)c < 0x20 && c != '\n' && c != '\t') c = ' ';
+    fText[w++] = c;
+  }
+  fTextLen = w;
+  fText[fTextLen] = 0;
+  snprintf(fTitle, sizeof(fTitle), "%s", name);
+  return true;
+}
+
+const char *hwFilesText() { return fText ? fText : ""; }
+long hwFilesTextLen() { return (long)fTextLen; }
+const char *hwFilesTitle() { return fTitle; }
