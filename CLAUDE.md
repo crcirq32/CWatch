@@ -6,7 +6,7 @@ Firmware for a Waveshare ESP32-S3-Touch-AMOLED-1.8 used as a watch, plus the web
 
 - `firmware/pocket_panel/ui.cpp`: every screen (LVGL 9.4, 368 x 448, rounded corners: keep 24 px clear at the sides)
 - `firmware/pocket_panel/hw.h`: everything the screens may ask of the hardware. Screens include only this and LVGL.
-- `hw_ask.cpp` microphone and Claude, `hw_wifi.cpp` Wi-Fi, time and Wi-Fi check, `hw_bluetooth.cpp` media remote, `hw_scan.cpp` port scanner, `hw_update.cpp` updates over Wi-Fi, `web.cpp` HTTPS, `board.cpp` chips
+- `hw_ask.cpp` microphone and AI (open models on Groq), `hw_wifi.cpp` Wi-Fi, time and Wi-Fi check, `hw_bluetooth.cpp` media remote, `hw_scan.cpp` port scanner, `hw_card.cpp` SD card and packet capture, `hw_update.cpp` updates over Wi-Fi, `web.cpp` HTTPS, `board.cpp` chips
 - `tests/sim/sim.cpp`: runs the real screens on a computer with pretend hardware, checks behaviour and saves pictures
 - `web/index.html`: flasher, backup and setup page, one file with no build step
 
@@ -16,6 +16,8 @@ Firmware for a Waveshare ESP32-S3-Touch-AMOLED-1.8 used as a watch, plus the web
 - No secrets in the repository: it is public. Keys live in the watch's flash and arrive over USB.
 - The watch never sends a feature request without the person pressing Send, and never retries one.
 - The Wi-Fi check and the port scanner look only at the network the watch has joined. The scanner makes ordinary connections to one device at a time and sends no data. Keep it a tool for people checking their own devices.
+- Packet capture stores complete packets only for the watch's own traffic. For the rest of the joined network it stores frame headers, never content or password handshakes. It never listens to other networks.
+- Never format the SD card without the person confirming on the watch.
 - When you add a function to `hw.h`, add a pretend version to `sim.cpp`, and visit any new screen there.
 - Text on the watch: short, plain, sentence case. `font_text` has Greek and maths; the Montserrat fonts are ASCII only.
 - The app partition is 3 MB. Check the size that the compile step prints.

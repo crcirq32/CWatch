@@ -4,9 +4,8 @@
 #include <time.h>
 
 void askBegin();
-bool aiConfigure(const char *key, const char *model, const char *stt, const char *fireUrl, const char *fireToken);
+bool aiConfigure(const char *key, const char *model, const char *fireUrl, const char *fireToken);
 void aiForget();
-bool aiHasSpeech();
 bool aiHasBuilder();
 const char *aiModel();
 

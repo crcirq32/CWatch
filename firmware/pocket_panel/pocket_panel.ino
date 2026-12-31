@@ -2,13 +2,14 @@
 //
 //   ui.cpp            every screen
 //   hw_ask.cpp        microphone, AI service, alarm sound
+//   hw_card.cpp       SD card, packet capture
 //   hw_wifi.cpp       Wi-Fi, time, Wi-Fi check
 //   hw_scan.cpp       port scanner
 //   hw_bluetooth.cpp  media remote
 //   hw_update.cpp     updates over Wi-Fi
 //   board.cpp         touch, battery, clock chip, sound chip
 //
-// Questions go to the Claude API. This file starts everything, drives the display, and takes settings over USB.
+// Questions go to open models hosted by Groq. This file starts everything, drives the display, and takes settings over USB.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -149,9 +150,8 @@ static void usbReply(const char *problem) {
   d["board"] = hwBoardName();
   d["wifi"] = states[hwWifiState()];
   d["ssid"] = hwWifiName();
-  d["claude"] = hwAskHasKey();
+  d["ai"] = hwAskHasKey();
   d["model"] = aiModel();
-  d["speech"] = aiHasSpeech();
   d["builder"] = aiHasBuilder();
   if (problem) d["problem"] = problem;
   Serial.print("CWATCH ");
@@ -170,7 +170,7 @@ static void usbLine(const String &line) {
   if (d["time"].is<long>()) timeSet(d["time"].as<long>());
   if (d["ai"].is<JsonObject>()) {
     JsonObject a = d["ai"];
-    if (!aiConfigure(a["key"] | "", a["model"] | "", a["stt"] | "", a["fireUrl"] | "", a["fireToken"] | "")) {
+    if (!aiConfigure(a["key"] | "", a["model"] | "", a["fireUrl"] | "", a["fireToken"] | "")) {
       usbReply("The task URL must start with https://api.anthropic.com/");
       return;
     }

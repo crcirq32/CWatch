@@ -22,11 +22,17 @@
 #define PIN_I2S_IN 10  // from the microphone
 #define PIN_AMP 46     // speaker amplifier on/off
 
+// SD card, one data line
+#define PIN_SD_CLK 2
+#define PIN_SD_CMD 1
+#define PIN_SD_DATA 3
+
 enum BoardRev { BOARD_V1, BOARD_V2, BOARD_UNKNOWN };
 extern BoardRev boardRev;
 
 void boardBegin();  // I2C, display and touch reset, board detection
 bool touchRead(int16_t *x, int16_t *y);
+void cardPinHigh();  // the SD card needs its fourth data pin held high
 
 bool rtcRead(time_t *utc);  // false if the clock chip lost its time
 void rtcWrite(time_t utc);
