@@ -14,6 +14,11 @@ void updateLoop();
 void stepsBegin();
 void stepsLoop();
 
+void mirrorBegin();
+void mirrorCapture(int x, int y, int w, int h, const uint16_t *px);
+bool mirrorTouchState(int16_t *x, int16_t *y, bool *down);
+bool mirrorAwake();
+
 void wifiBegin();
 void wifiLoop();
 void timeSet(time_t utc);

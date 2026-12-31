@@ -908,6 +908,7 @@ static void openSettings(lv_event_t *e);
 static void openBluetooth(lv_event_t *e);
 static void openUpdate(lv_event_t *e);
 static void openDeveloper(lv_event_t *e);
+static void openMirror(lv_event_t *e);
 
 static lv_obj_t *card(lv_obj_t *p, int h) {
   lv_obj_t *c = box(p, 0, 0, SCREEN_W - 48, h);
@@ -1136,6 +1137,7 @@ static void openDeveloper(lv_event_t *e) {
   devLine = lv_chart_add_series(devChart, lv_color_hex(C_WIFI), LV_CHART_AXIS_PRIMARY_Y);
   devRange = label(k, "", F20, C_DIM);
   lv_obj_set_pos(devRange, 0, 208);
+  linkRow(c, "Phone mirror", openMirror);
   linkRow(c, "Port scanner", openScanner);
   devCapture = linkRow(c, "Packet capture", openCapture);
   lv_obj_set_width(devCapture, 110);
@@ -1144,6 +1146,41 @@ static void openDeveloper(lv_event_t *e) {
   devHigh = -127;
   devAt = now() - 1000;
   tickDeveloper();
+}
+
+// ---------- Phone mirror ----------
+
+static lv_obj_t *mirrorUrlLbl;
+
+static void tickMirror() {
+  const char *url = hwMirrorUrl();
+  setText(mirrorUrlLbl, url[0] ? url : "Join Wi-Fi first");
+}
+
+static void openMirror(lv_event_t *e) {
+  (void)e;
+  lv_obj_t *s = appScreen("Phone mirror", tickMirror, openDeveloper);
+  lv_obj_t *c = column(s, 72, SCREEN_H - 72);
+
+  lv_obj_t *k = card(c, 118);
+  lv_obj_set_pos(label(k, "Open on your phone", F20, C_DIM), 0, 14);
+  mirrorUrlLbl = label(k, "", F28, C_WIFI);
+  lv_label_set_long_mode(mirrorUrlLbl, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(mirrorUrlLbl, SCREEN_W - 48 - 36);
+  lv_obj_set_pos(mirrorUrlLbl, 0, 44);
+
+  lv_obj_t *h = card(c, 232);
+  lv_obj_t *steps = label(h,
+      "1. Put your phone on the same Wi-Fi as the watch.\n\n"
+      "2. Open that web address in your browser.\n\n"
+      "3. Tap Share, then Add to Home Screen, to keep it like an app.\n\n"
+      "The watch screen shows on your phone, and your taps control it.",
+      F20, C_TEXT);
+  lv_label_set_long_mode(steps, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(steps, SCREEN_W - 48 - 36);
+  lv_obj_set_pos(steps, 0, 12);
+
+  tickMirror();
 }
 
 static char scanTarget[16], scanDone[16];  // what is typed, and what was last scanned
